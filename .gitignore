@@ -1,0 +1,15 @@
+# 浏览器持久化用户目录（含登录态，勿提交）
+.userdata/
+# 运行产物
+screenshots/
+data/logs.xlsx
+# 侦察临时产物（截图/dump）
+_recon/*.png
+_recon/*.json
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+# 密钥
+.env
