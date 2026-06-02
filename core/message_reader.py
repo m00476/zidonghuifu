@@ -36,6 +36,31 @@ class MessageReader:
         self.page.wait_for_timeout(2500)
         return {"conversation_id": conv_id}
 
+    def list_conversation_ids(self) -> list[str]:
+        items = self.page.locator(self.sel["conversation_item"])
+        ids = []
+        for i in range(items.count()):
+            try:
+                cid = items.nth(i).locator("p").first.inner_text().strip()
+            except Exception:
+                cid = ""
+            if cid:
+                ids.append(cid)
+        return ids
+
+    def open_conversation_by_id(self, conversation_id: str) -> bool:
+        items = self.page.locator(self.sel["conversation_item"])
+        for i in range(items.count()):
+            try:
+                cid = items.nth(i).locator("p").first.inner_text().strip()
+            except Exception:
+                continue
+            if cid == conversation_id:
+                items.nth(i).click()
+                self.page.wait_for_timeout(2500)
+                return True
+        return False
+
     def read_last_customer_message(self) -> dict | None:
         html = self.page.locator(self.sel["chat_data"]).inner_html()
         msgs = parse_messages(f"<div class='chatData'>{html}</div>")

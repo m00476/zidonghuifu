@@ -14,6 +14,9 @@ def detect_language(text: str) -> str:
 
 _INTENT_KEYWORDS = {
     "thanks": ["спасибо", "благодар", "thank", "thanks", "谢谢", "感谢"],
+    "urging": ["сколько ждать", "сколько ещё ждать", "сколько еще ждать", "когда же",
+               "так долго", "долго", "还没发", "还没到", "催", "太慢", "怎么还没",
+               "hurry", "when will", "how long", "too long"],
     "not_received": ["не получил", "не пришл", "не доставлен", "not received",
                      "didn't receive", "没有收到", "没收到", "未收到"],
     "logistics": ["когда придёт", "когда придет", "где посылка", "где заказ",
@@ -25,7 +28,7 @@ def classify_intent(text: str) -> str:
     if not text:
         return "other"
     low = text.lower()
-    for intent in ("thanks", "not_received", "logistics"):
+    for intent in ("thanks", "urging", "not_received", "logistics"):
         if any(kw in low for kw in _INTENT_KEYWORDS[intent]):
             return intent
     return "other"
