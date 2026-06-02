@@ -76,8 +76,11 @@ def run_single():
         traceback.print_exc()
         return _finish(record)
     finally:
-        if sys.stdin.isatty():
-            input("处理完成，回车关闭浏览器...")
+        try:
+            if sys.stdin.isatty():
+                input("处理完成，回车关闭浏览器...")
+        except EOFError:
+            pass
         session.close()
 
 
