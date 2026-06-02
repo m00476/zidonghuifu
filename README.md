@@ -28,7 +28,8 @@ python main.py
 - `true`：用 `shoplist` 接口返回的每店 `unread` 字段筛出 `unread>0` 的店铺、并按未读数降序优先处理。
   (界面那个红点是所有店铺统一的装饰圆点、不含未读状态，故改用接口字段；`open_console` 时监听捕获。)
 - `false`：遍历全部可见店铺(空 Unread 的店铺自动跳过)。接口未捕获到 unread 时也会自动回退到此兜底。
-- 注：接口共返回 174 店、界面默认加载前 50(按未读排序)，当前处理这可见的 50 店；扩展到全量需翻页加载。
+- 全量覆盖：`open_console` 时路由拦截把 shoplist 请求 `size` 改写为 `loop.shop_page_size`(默认300)，
+  左侧渲染全部店铺，循环即可覆盖全部未读店。单轮规模受 `loop.max_stores_per_run`/`max_convs_per_run` 限制。
 
 ## 测试
 ```
