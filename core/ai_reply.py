@@ -1,5 +1,6 @@
 import os
 import re
+import string
 
 import requests
 
@@ -17,6 +18,36 @@ def pick_reply_language(text: str, cfg: dict) -> str:
     否则回退到按客户消息自动识别 detect_language。"""
     forced = (cfg or {}).get("reply_language")
     return forced if forced else detect_language(text)
+
+
+_CLOSING_PUNCT = set(string.punctuation + "，。！？、；：“”‘’（）【】…—·～「」،")
+_EMOJI_RE = re.compile(
+    "[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U0001F1E6-\U0001F1FF"
+    "\U00002B00-\U00002BFF️‍]"
+)
+
+
+def is_closing_message(text: str, cfg: dict) -> bool:
+    """判断是否为与订单无关的闲聊/结束语(谢谢/OK/表情/等会去取等)。
+    含问号则不算; 纯表情/纯标点算; 整条等于关键词算; 短消息含关键词算。"""
+    if not text or not text.strip():
+        return False
+    t = text.strip()
+    if "?" in t or "？" in t:
+        return False
+    no_emoji = _EMOJI_RE.sub("", t)
+    stripped = "".join(ch for ch in no_emoji if ch not in _CLOSING_PUNCT and not ch.isspace())
+    if stripped == "":
+        return True
+    kws = [k.lower() for k in cfg.get("closing_keywords", [])]
+    low = t.lower()
+    core = low.strip("".join(_CLOSING_PUNCT) + " \t\r\n")
+    if core in kws:
+        return True
+    max_len = cfg.get("closing_max_len", 12)
+    if len(t) <= max_len and any(kw in low for kw in kws):
+        return True
+    return False
 
 
 _INTENT_KEYWORDS = {
