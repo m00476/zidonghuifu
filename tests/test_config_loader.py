@@ -5,3 +5,12 @@ def test_load_config_reads_selectors_and_target():
     assert cfg["target"]["shop"] == "Ozon-817"
     assert cfg["selectors"]["input_box"] == "textarea.el-textarea__inner"
     assert "退款" in cfg["risk_keywords"]
+
+def test_config_has_send_and_loop_sections():
+    cfg = load_config("config.yaml")
+    assert cfg["send"]["auto_send"] is False
+    assert cfg["send"]["max_sends_per_run"] == 50
+    assert isinstance(cfg["send"]["min_delay_s"], (int, float))
+    assert cfg["loop"]["only_red_dot_stores"] in (True, False)
+    assert "logistics" in cfg["high_confidence_intents"]
+    assert "other" not in cfg["high_confidence_intents"]

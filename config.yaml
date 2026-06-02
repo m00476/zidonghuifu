@@ -61,3 +61,15 @@ risk_keywords:
   - complaint
   - dispute
   - chargeback
+send:
+  auto_send: false        # false=干跑/只填不发(默认); true=满足放行条件才真发
+  min_delay_s: 3
+  max_delay_s: 8
+  max_sends_per_run: 50
+loop:
+  only_red_dot_stores: true   # true=仅红点店铺(主方案); false=全店遍历(兜底)
+high_confidence_intents:
+  - thanks
+  - logistics
+  - not_received
+  - urging
