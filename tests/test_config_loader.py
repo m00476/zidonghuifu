@@ -14,3 +14,9 @@ def test_config_has_send_and_loop_sections():
     assert cfg["loop"]["only_red_dot_stores"] in (True, False)
     assert "logistics" in cfg["high_confidence_intents"]
     assert "other" not in cfg["high_confidence_intents"]
+
+def test_config_loop_full_store_limits():
+    cfg = load_config("config.yaml")
+    assert cfg["loop"]["shop_page_size"] == 300
+    assert cfg["loop"]["max_stores_per_run"] == 20
+    assert cfg["loop"]["max_convs_per_run"] == 100
