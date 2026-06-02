@@ -6,7 +6,7 @@ def test_build_prompt_includes_order_and_language():
     prompt = ai.build_prompt("Где мой заказ?", order, target_lang="ru", intent="logistics")
     assert "06855428-0282-1" in prompt
     assert "delivered" in prompt
-    assert "ru" in prompt.lower()
+    assert "俄语" in prompt   # 强制语言名称出现在 prompt 里
 
 def test_generate_reply_calls_deepseek(monkeypatch):
     class FakeResp:

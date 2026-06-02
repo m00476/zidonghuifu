@@ -48,17 +48,21 @@ _INTENT_GUIDE = {
     "other": "请根据客户消息自然、礼貌地回复。",
 }
 
+_LANG_NAME = {"ru": "俄语", "en": "英语", "zh": "中文"}
+
 def build_prompt(customer_msg: str, order: dict, target_lang: str, intent: str) -> str:
     products = ", ".join(p.get("name", "") for p in order.get("products", []))
     guide = _INTENT_GUIDE.get(intent, _INTENT_GUIDE["other"])
+    lang_name = _LANG_NAME.get(target_lang, target_lang)
     return (
         "你是一名专业、友善的跨境电商客服。请根据客户消息和订单信息撰写回复。\n"
-        f"必须用目标语言书写（语言代码: {target_lang}；ru=俄语, en=英语）。\n"
+        f"【强制语言要求】回复必须全程使用{lang_name}，无论客户发的是表情、数字、订单号还是任何内容，"
+        f"都必须用{lang_name}回复，严禁使用其他语言。\n"
         "要求：自然口语化，不要像机器模板，不要加签名，直接给出回复正文。\n"
         f"场景指引：{guide}\n\n"
         f"[订单信息] 订单号: {order.get('order_id')}；订单状态: {order.get('status')}；"
         f"物流: {order.get('logistics')}；商品: {products}\n"
-        f"[客户消息] {customer_msg}\n\n回复："
+        f"[客户消息] {customer_msg}\n\n回复（{lang_name}）："
     )
 
 def generate_reply(customer_msg: str, order: dict, target_lang: str,
