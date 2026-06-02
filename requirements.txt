@@ -1,0 +1,9 @@
+playwright==1.59.0
+ddddocr
+beautifulsoup4
+lxml
+openpyxl
+PyYAML
+requests
+python-dotenv
+pytest

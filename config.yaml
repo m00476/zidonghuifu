@@ -1,0 +1,63 @@
+site:
+  login_url: "http://180.167.156.35:7071/#/"
+  console_url: "http://180.167.156.35:7071/#/reply_ozon"
+account:
+  username: "许丹"
+  password: "miejue1026"
+browser:
+  user_data_dir: ".userdata"
+  headless: false
+  viewport_width: 1600
+  viewport_height: 900
+  default_timeout_ms: 15000
+login:
+  max_retries: 3
+  captcha_img:
+    min_w: 60
+    max_w: 200
+    min_h: 20
+    max_h: 80
+target:
+  shop: "Ozon-817"
+  tab: "Unread"
+selectors:
+  login_username: "input[type=text] >> nth=0"
+  login_password: "input[type=password]"
+  login_captcha: "input[type=text] >> nth=1"
+  login_button: "button:has-text('登')"
+  shop_list_item: ".shopList ul li"
+  shop_current: ".shopList ul li.currShop"
+  shop_search: ".searchShop input.el-input__inner"
+  tab_item: ".msgHeader .el-col"
+  tab_active: ".msgHeader .el-col.currChoose"
+  conversation_item: ".buyerLists ul li"
+  conversation_current: ".buyerLists ul li.nowBuyer"
+  conversation_unread_dot: "sup.el-badge__content.is-dot"
+  chat_data: ".chatData"
+  order_panel: ".orderDatas"
+  order_tab_customer: "#tab-Customer"
+  input_box: "textarea.el-textarea__inner"
+  send_button: ".submit button"
+deepseek:
+  base_url: "https://api.deepseek.com/chat/completions"
+  model: "deepseek-chat"
+  api_key_env: "DEEPSEEK_API_KEY"
+  temperature: 0.7
+  timeout_s: 30
+risk_keywords:
+  - 退款
+  - 投诉
+  - 差评
+  - 纠纷
+  - 赔偿
+  - 补发
+  - 取消订单
+  - возврат
+  - верните деньги
+  - жалоба
+  - спор
+  - компенсац
+  - refund
+  - complaint
+  - dispute
+  - chargeback
