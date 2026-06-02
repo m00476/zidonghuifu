@@ -1,8 +1,11 @@
+from dotenv import load_dotenv
+
 import core.store_navigator as nav
 from core.config_loader import load_config
 from core.browser import BrowserSession
 from core.message_reader import MessageReader
 
+load_dotenv()   # 注入 .env 中的 DEEPSEEK_API_KEY, 使 dry-run 也走真实生成填充
 cfg = load_config("config.yaml")
 cfg["send"]["auto_send"] = False   # 强制 dry-run
 
