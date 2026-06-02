@@ -9,6 +9,7 @@ from core.message_reader import MessageReader
 from core import risk as risk_mod
 from core import ai_reply
 from core.logger import log_record
+from core import store_navigator
 
 LOG_XLSX = "data/logs.xlsx"
 
@@ -90,5 +91,33 @@ def _finish(record):
     return record
 
 
+def run_loop():
+    load_dotenv()
+    cfg = load_config("config.yaml")
+    session = BrowserSession(cfg).start()
+    try:
+        if not session.login():
+            print("RESULT: 异常:登录失败")
+            session.screenshot("login_failed")
+            return
+        session.open_console()
+        reader = MessageReader(session.page, cfg)
+        summary = store_navigator.process_all(
+            session, reader, cfg, lambda r: log_record(LOG_XLSX, r)
+        )
+        print("LOOP DONE:", summary)
+        return summary
+    except Exception:
+        traceback.print_exc()
+        session.screenshot("loop_exception")
+    finally:
+        try:
+            if sys.stdin.isatty():
+                input("处理完成，回车关闭浏览器...")
+        except EOFError:
+            pass
+        session.close()
+
+
 if __name__ == "__main__":
-    run_single()
+    run_loop()
