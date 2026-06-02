@@ -20,3 +20,11 @@ def test_config_loop_full_store_limits():
     assert cfg["loop"]["shop_page_size"] == 300
     assert cfg["loop"]["max_stores_per_run"] == 20
     assert cfg["loop"]["max_convs_per_run"] == 100
+
+def test_config_closing_section():
+    cfg = load_config("config.yaml")
+    assert cfg["closing_reply"].startswith("Спасибо")
+    assert "спасибо" in cfg["closing_keywords"]
+    assert "谢谢" in cfg["closing_keywords"]
+    assert cfg["closing_max_len"] == 12
+    assert "closing" in cfg["high_confidence_intents"]
