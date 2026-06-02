@@ -1,4 +1,7 @@
+import os
 import re
+
+import requests
 
 def detect_language(text: str) -> str:
     if not text:
@@ -26,3 +29,43 @@ def classify_intent(text: str) -> str:
         if any(kw in low for kw in _INTENT_KEYWORDS[intent]):
             return intent
     return "other"
+
+_INTENT_GUIDE = {
+    "thanks": "客户只是表达感谢，回复要简短、礼貌、自然。",
+    "logistics": "客户在询问物流，请结合订单的物流/配送状态礼貌说明当前情况。",
+    "not_received": "客户称未收到货，请提醒其查看物流并明确表示会协助跟进。",
+    "urging": "客户在催促包裹，请安抚客户情绪并说明当前物流状态。",
+    "other": "请根据客户消息自然、礼貌地回复。",
+}
+
+def build_prompt(customer_msg: str, order: dict, target_lang: str, intent: str) -> str:
+    products = ", ".join(p.get("name", "") for p in order.get("products", []))
+    guide = _INTENT_GUIDE.get(intent, _INTENT_GUIDE["other"])
+    return (
+        "你是一名专业、友善的跨境电商客服。请根据客户消息和订单信息撰写回复。\n"
+        f"必须用目标语言书写（语言代码: {target_lang}；ru=俄语, en=英语）。\n"
+        "要求：自然口语化，不要像机器模板，不要加签名，直接给出回复正文。\n"
+        f"场景指引：{guide}\n\n"
+        f"[订单信息] 订单号: {order.get('order_id')}；订单状态: {order.get('status')}；"
+        f"物流: {order.get('logistics')}；商品: {products}\n"
+        f"[客户消息] {customer_msg}\n\n回复："
+    )
+
+def generate_reply(customer_msg: str, order: dict, target_lang: str,
+                   intent: str, deepseek_cfg: dict) -> str:
+    api_key = os.environ.get(deepseek_cfg["api_key_env"])
+    if not api_key:
+        raise RuntimeError(f"缺少环境变量 {deepseek_cfg['api_key_env']}（请在 .env 配置 DeepSeek key）")
+    prompt = build_prompt(customer_msg, order, target_lang, intent)
+    resp = requests.post(
+        deepseek_cfg["base_url"],
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={
+            "model": deepseek_cfg["model"],
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": deepseek_cfg.get("temperature", 0.7),
+        },
+        timeout=deepseek_cfg.get("timeout_s", 30),
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"].strip()
