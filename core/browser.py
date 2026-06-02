@@ -3,6 +3,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, Page, TimeoutError as PWTimeout
 import ddddocr
 
+from core.shop_unread import parse_shop_unread
+
 
 class BrowserSession:
     def __init__(self, config: dict):
@@ -11,6 +13,7 @@ class BrowserSession:
         self._pw = None
         self.ctx = None
         self.page: Page | None = None
+        self.shop_unread: dict = {}   # {店铺名: 未读数}, open_console 时从 shoplist 接口捕获
 
     def start(self):
         b = self.cfg["browser"]
@@ -52,8 +55,26 @@ class BrowserSession:
         return not self._needs_login()
 
     def open_console(self):
-        self.page.goto(self.cfg["site"]["console_url"], wait_until="networkidle")
-        self.page.wait_for_selector(self.cfg["selectors"]["shop_list_item"], timeout=20000)
+        # 捕获 shoplist 接口响应, 提取每店未读数(界面红点是统一装饰, 不可用)
+        self.shop_unread = {}
+
+        def _capture(resp):
+            if "conversations/shoplist" in resp.url:
+                try:
+                    self.shop_unread.update(parse_shop_unread(resp.json()))
+                except Exception:
+                    pass
+
+        self.page.on("response", _capture)
+        try:
+            self.page.goto(self.cfg["site"]["console_url"], wait_until="networkidle")
+            self.page.wait_for_selector(self.cfg["selectors"]["shop_list_item"], timeout=20000)
+            self.page.wait_for_timeout(1500)
+        finally:
+            try:
+                self.page.remove_listener("response", _capture)
+            except Exception:
+                pass
 
     def screenshot(self, tag: str) -> str:
         ts = time.strftime("%Y%m%d_%H%M%S")

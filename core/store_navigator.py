@@ -6,42 +6,35 @@ from core import ai_reply
 from core import sender as sender_mod
 
 
-def list_unread_stores(page, cfg: dict) -> list[str]:
-    """返回需要处理的店铺名列表。only_red_dot_stores=True 时按红点过滤; 否则返回全部。"""
+def list_unread_stores(session, cfg: dict) -> list[str]:
+    """返回需要处理的店铺名列表。
+
+    only_red_dot_stores=True 时, 用 shoplist 接口的 unread 字段(session.shop_unread)
+    筛出可见且 unread>0 的店铺, 并按未读数降序(未读多的优先); 否则返回全部可见店铺。
+    接口未捕获到未读数时, 兜底返回全部可见店铺(全遍历, 空 Unread 的店自然跳过)。
+    """
+    page = session.page
     sel = cfg["selectors"]
     items = page.locator(sel["shop_list_item"])
     n = items.count()
-    all_names = []
+    visible = []
     for i in range(n):
         try:
-            all_names.append(items.nth(i).inner_text().strip())
+            visible.append(items.nth(i).inner_text().strip())
         except Exception:
             pass
-    if not cfg["loop"]["only_red_dot_stores"]:
-        return all_names
 
-    red = []
-    for i in range(n):
-        li = items.nth(i)
-        try:
-            name = li.inner_text().strip()
-            has_dot = li.evaluate(
-                """el => {
-                    const sp = el.querySelector('span');
-                    if (!sp) return false;
-                    const bg = getComputedStyle(sp).backgroundColor || '';
-                    const m = bg.match(/rgba?\\(([^)]+)\\)/);
-                    if (!m) return false;
-                    const p = m[1].split(',').map(x => parseFloat(x));
-                    const a = p.length === 4 ? p[3] : 1;
-                    return a > 0 && !(p[0] > 240 && p[1] > 240 && p[2] > 240);
-                }"""
-            )
-        except Exception:
-            has_dot = False
-        if has_dot:
-            red.append(name)
-    return red if red else all_names
+    if not cfg["loop"]["only_red_dot_stores"]:
+        return visible
+
+    unread_map = getattr(session, "shop_unread", {}) or {}
+    if not unread_map:
+        return visible  # 兜底: 未拿到接口未读数则全遍历
+
+    filtered = [(name, unread_map.get(name, 0)) for name in visible
+                if unread_map.get(name, 0) > 0]
+    filtered.sort(key=lambda x: x[1], reverse=True)
+    return [name for name, _ in filtered]
 
 
 def _new_record(shop, conversation_id=None):
@@ -56,7 +49,7 @@ def process_all(session, reader, cfg, log_fn) -> dict:
     page = session.page
     sent_count = 0
     processed = set()
-    stores = list_unread_stores(page, cfg)
+    stores = list_unread_stores(session, cfg)
     for shop in stores:
         try:
             if not reader.select_shop(shop):

@@ -16,13 +16,14 @@ try:
     s.open_console()
     reader = MessageReader(s.page, cfg)
 
-    # (1) 红点检测: 打印筛出的店铺数(全量, 不触发 DeepSeek)
-    stores = nav.list_unread_stores(s.page, cfg)
+    # (1) 未读筛选(基于 shoplist 接口 unread 字段): 打印筛出的店铺数(不触发 DeepSeek)
+    stores = nav.list_unread_stores(s, cfg)
     total = s.page.locator(cfg["selectors"]["shop_list_item"]).count()
-    print(f"RED-DOT STORES: {len(stores)} / {total} total -> {stores[:12]}")
+    print(f"UNREAD STORES: {len(stores)} / {total} visible -> {stores[:12]}")
+    print("UNREAD MAP sample:", dict(list(s.shop_unread.items())[:5]), "... total mapped:", len(s.shop_unread))
 
     # (2) 仅取第 1 个店铺验证循环闭环, 避免对全部店铺大量调用 DeepSeek
-    nav.list_unread_stores = lambda page, c: stores[:1]
+    nav.list_unread_stores = lambda sess, c: stores[:1]
     summary = nav.process_all(s, reader, cfg, lambda r: records.append(r))
     print("SUMMARY:", summary)
     states = {}
