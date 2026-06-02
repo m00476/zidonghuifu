@@ -45,20 +45,30 @@ def _new_record(shop, conversation_id=None):
 
 
 def process_all(session, reader, cfg, log_fn) -> dict:
-    """遍历店铺->每店全部未读会话: 读->风控->生成->填充->(放行则)发送->日志。"""
+    """遍历未读店铺->每店全部未读会话: 读->风控->生成->填充->(放行则)发送->日志。
+    受 loop.max_stores_per_run / loop.max_convs_per_run 单轮上限约束。"""
     page = session.page
+    loop_cfg = cfg["loop"]
+    max_stores = loop_cfg.get("max_stores_per_run", 0)
+    max_convs = loop_cfg.get("max_convs_per_run", 0)
     sent_count = 0
+    conv_count = 0
     processed = set()
     stores = list_unread_stores(session, cfg)
+    if max_stores:
+        stores = stores[:max_stores]
     for shop in stores:
         try:
             if not reader.select_shop(shop):
                 continue
             reader.switch_tab(cfg["target"]["tab"])
             for cid in reader.list_conversation_ids():
+                if max_convs and conv_count >= max_convs:
+                    break
                 if cid in processed:
                     continue
                 processed.add(cid)
+                conv_count += 1
                 rec = _new_record(shop, cid)
                 try:
                     if not reader.open_conversation_by_id(cid):
@@ -107,7 +117,10 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                     session.screenshot("conv_exception")
                     log_fn(rec)
                     continue
+            if max_convs and conv_count >= max_convs:
+                break
         except Exception:
             session.screenshot("store_exception")
             continue
-    return {"stores": len(stores), "processed": len(processed), "sent": sent_count}
+    return {"stores": len(stores), "processed": len(processed),
+            "sent": sent_count, "convs": conv_count}
