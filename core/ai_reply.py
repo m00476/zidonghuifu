@@ -12,6 +12,13 @@ def detect_language(text: str) -> str:
         return "zh"
     return "en"
 
+def pick_reply_language(text: str, cfg: dict) -> str:
+    """决定回复语言: cfg["reply_language"] 非空则强制用它(如 Ozon 一律 ru);
+    否则回退到按客户消息自动识别 detect_language。"""
+    forced = (cfg or {}).get("reply_language")
+    return forced if forced else detect_language(text)
+
+
 _INTENT_KEYWORDS = {
     "thanks": ["спасибо", "благодар", "thank", "thanks", "谢谢", "感谢"],
     "urging": ["сколько ждать", "сколько ещё ждать", "сколько еще ждать", "когда же",

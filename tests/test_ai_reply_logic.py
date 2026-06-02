@@ -1,4 +1,20 @@
-from core.ai_reply import detect_language, classify_intent
+from core.ai_reply import detect_language, classify_intent, pick_reply_language
+
+
+def test_pick_reply_language_forced_overrides_detection():
+    cfg = {"reply_language": "ru"}
+    # 订单号/表情/英文都强制俄语
+    assert pick_reply_language("0118496856-0210-1", cfg) == "ru"
+    assert pick_reply_language("👍😊", cfg) == "ru"
+    assert pick_reply_language("thank you", cfg) == "ru"
+
+
+def test_pick_reply_language_falls_back_to_detection_when_unset():
+    assert pick_reply_language("Where is my order?", {}) == "en"
+    assert pick_reply_language("Спасибо", {"reply_language": None}) == "ru"
+    assert pick_reply_language("你好", {"reply_language": ""}) == "zh"
+
+
 
 def test_detect_russian():
     assert detect_language("Товара, который вы не доложили?") == "ru"

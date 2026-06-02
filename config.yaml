@@ -20,6 +20,7 @@ login:
 target:
   shop: "Ozon-817"
   tab: "Unread"
+reply_language: "ru"   # 强制回复语言(Ozon一律俄语); 留空则按客户消息自动识别
 selectors:
   login_username: "input[type=text] >> nth=0"
   login_password: "input[type=password]"

@@ -91,7 +91,7 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         rec["state"] = f"需要人工处理(命中:{','.join(matched)})"
                         session.screenshot("risk_manual"); log_fn(rec); continue
 
-                    lang = ai_reply.detect_language(text)
+                    lang = ai_reply.pick_reply_language(text, cfg)
                     intent = ai_reply.classify_intent(text)
                     reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
                     rec["ai_reply"] = reply
