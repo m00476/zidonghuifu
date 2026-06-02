@@ -62,7 +62,7 @@ def run_single():
             session.screenshot("risk_manual")
             return _finish(record)
 
-        lang = ai_reply.detect_language(customer_text)
+        lang = ai_reply.pick_reply_language(customer_text, cfg)
         intent = ai_reply.classify_intent(customer_text)
         reply = ai_reply.generate_reply(customer_text, order, lang, intent, cfg["deepseek"])
         record["ai_reply"] = reply

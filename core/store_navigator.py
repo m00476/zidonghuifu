@@ -1,9 +1,15 @@
 import time
 import traceback
 
+from playwright.sync_api import Error as PWError
 from core import risk as risk_mod
 from core import ai_reply
 from core import sender as sender_mod
+
+def _is_browser_closed(exc: Exception) -> bool:
+    """判断异常是否因浏览器/页面已关闭, 此时应停止整个循环。"""
+    msg = str(exc).lower()
+    return "target page" in msg or "target closed" in msg or "browser has been closed" in msg
 
 
 def list_unread_stores(session, cfg: dict) -> list[str]:
@@ -91,7 +97,7 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         rec["state"] = f"需要人工处理(命中:{','.join(matched)})"
                         session.screenshot("risk_manual"); log_fn(rec); continue
 
-                    lang = ai_reply.detect_language(text)
+                    lang = ai_reply.pick_reply_language(text, cfg)
                     intent = ai_reply.classify_intent(text)
                     reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
                     rec["ai_reply"] = reply
@@ -112,15 +118,24 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                     else:
                         rec["state"] = "已填充待人工确认"
                     log_fn(rec)
-                except Exception:
+                except Exception as e:
                     rec["state"] = "异常:" + traceback.format_exc().splitlines()[-1]
-                    session.screenshot("conv_exception")
                     log_fn(rec)
+                    if _is_browser_closed(e):
+                        raise  # 浏览器已关闭, 传给外层停止整店循环
+                    try:
+                        session.screenshot("conv_exception")
+                    except Exception:
+                        pass
                     continue
             if max_convs and conv_count >= max_convs:
                 break
-        except Exception:
-            session.screenshot("store_exception")
-            continue
+        except Exception as e:
+            try:
+                session.screenshot("store_exception")
+            except Exception:
+                pass
+            if _is_browser_closed(e):
+                break  # 浏览器已关闭, 停止整个循环
     return {"stores": len(stores), "processed": len(processed),
             "sent": sent_count, "convs": conv_count}

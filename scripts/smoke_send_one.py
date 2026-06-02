@@ -32,7 +32,7 @@ try:
         print(f"cid={cid} intent={intent} risk={hit} msg={text[:40]!r}")
         if sender.should_auto_send(hit, intent, cfg):
             order = r.read_order()
-            lang = ai_reply.detect_language(text)
+            lang = ai_reply.pick_reply_language(text, cfg)
             reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
             r.fill_reply(reply)
             res = sender.send_reply(s.page, cfg, reply)
