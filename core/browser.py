@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, Page, TimeoutError as PWTimeout
 import ddddocr
 
-from core.shop_unread import parse_shop_unread
+from core.shop_unread import parse_shop_unread, rewrite_size
 
 
 class BrowserSession:
@@ -24,7 +24,18 @@ class BrowserSession:
         )
         self.ctx.set_default_timeout(b["default_timeout_ms"])
         self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
+        self.page.route("**/conversations/shoplist*", self._shoplist_route)
         return self
+
+    def _shoplist_route(self, route):
+        req = route.request
+        try:
+            if "conversations/shoplist" in req.url and "shop_name=" not in req.url:
+                route.continue_(url=rewrite_size(req.url, self.cfg["loop"]["shop_page_size"]))
+                return
+        except Exception:
+            pass
+        route.continue_()
 
     def _needs_login(self) -> bool:
         return self.page.locator(self.cfg["selectors"]["login_password"]).count() > 0
