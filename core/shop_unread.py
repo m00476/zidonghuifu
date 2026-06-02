@@ -4,6 +4,8 @@
 响应: {"status":1,"results":{"count":N,"results":[{"name":"Ozon-xxx","unread":N},...]}}
 """
 
+import re
+
 
 def parse_shop_unread(data) -> dict:
     """返回 {店铺名: 未读数}; 结构异常时返回 {}。"""
@@ -22,3 +24,8 @@ def parse_shop_unread(data) -> dict:
         if name:
             out[name] = item.get("unread", 0) or 0
     return out
+
+
+def rewrite_size(url: str, size: int) -> str:
+    """把 url 查询串里 size=<n> 的值替换为给定 size; 无 size 参数则原样返回。"""
+    return re.sub(r"(?<=[?&]size=)\d+", str(size), url)
