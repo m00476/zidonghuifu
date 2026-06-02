@@ -97,9 +97,13 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         rec["state"] = f"需要人工处理(命中:{','.join(matched)})"
                         session.screenshot("risk_manual"); log_fn(rec); continue
 
-                    lang = ai_reply.pick_reply_language(text, cfg)
-                    intent = ai_reply.classify_intent(text)
-                    reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
+                    if ai_reply.is_closing_message(text, cfg):
+                        reply = cfg["closing_reply"]
+                        intent = "closing"
+                    else:
+                        lang = ai_reply.pick_reply_language(text, cfg)
+                        intent = ai_reply.classify_intent(text)
+                        reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
                     rec["ai_reply"] = reply
                     reader.fill_reply(reply)
 

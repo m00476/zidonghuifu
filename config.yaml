@@ -77,3 +77,29 @@ high_confidence_intents:
   - logistics
   - not_received
   - urging
+  - closing
+
+closing_reply: "Спасибо, и желаю вам счастливой жизни. Это автоматический ответ; отвечать не нужно. Спасибо."
+closing_max_len: 12
+closing_keywords:
+  - спасибо
+  - спасибо большое
+  - спс
+  - ок
+  - хорошо
+  - договорились
+  - понятно
+  - заберу позже
+  - подойду позже
+  - заберу
+  - 谢谢
+  - 好的
+  - 收到
+  - 行了
+  - 等会去取
+  - 稍后取
+  - ok
+  - okay
+  - thanks
+  - thank you
+  - got it

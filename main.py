@@ -62,9 +62,13 @@ def run_single():
             session.screenshot("risk_manual")
             return _finish(record)
 
-        lang = ai_reply.pick_reply_language(customer_text, cfg)
-        intent = ai_reply.classify_intent(customer_text)
-        reply = ai_reply.generate_reply(customer_text, order, lang, intent, cfg["deepseek"])
+        if ai_reply.is_closing_message(customer_text, cfg):
+            reply = cfg["closing_reply"]
+            intent = "closing"
+        else:
+            lang = ai_reply.pick_reply_language(customer_text, cfg)
+            intent = ai_reply.classify_intent(customer_text)
+            reply = ai_reply.generate_reply(customer_text, order, lang, intent, cfg["deepseek"])
         record["ai_reply"] = reply
 
         reader.fill_reply(reply)
