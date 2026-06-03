@@ -50,6 +50,25 @@ def is_closing_message(text: str, cfg: dict) -> bool:
     return False
 
 
+def is_product_inquiry(text: str, cfg: dict) -> bool:
+    """判断客户是否在问这是什么商品/包裹。"""
+    if not text or not text.strip():
+        return False
+    low = text.strip().lower()
+    return any(kw.lower() in low for kw in cfg.get("product_inquiry_keywords", []))
+
+
+def make_product_reply(order: dict) -> str | None:
+    """用订单商品名生成固定回复; 无商品名时返回 None(退回 DeepSeek)。"""
+    products = order.get("products") or []
+    names = [p["name"] for p in products if p.get("name")]
+    if not names:
+        return None
+    product_str = "、".join(dict.fromkeys(names))   # 去重、保顺序
+    return (f"Это {product_str}. "
+            "Если у вас есть дополнительные вопросы, пожалуйста, свяжитесь со мной.")
+
+
 _INTENT_KEYWORDS = {
     "thanks": ["спасибо", "благодар", "thank", "thanks", "谢谢", "感谢"],
     "urging": ["сколько ждать", "сколько ещё ждать", "сколько еще ждать", "когда же",

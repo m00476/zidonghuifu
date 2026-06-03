@@ -65,6 +65,15 @@ def run_single():
         if ai_reply.is_closing_message(customer_text, cfg):
             reply = cfg["closing_reply"]
             intent = "closing"
+        elif ai_reply.is_product_inquiry(customer_text, cfg):
+            product_reply = ai_reply.make_product_reply(order)
+            if product_reply:
+                reply = product_reply
+                intent = "product_inquiry"
+            else:
+                lang = ai_reply.pick_reply_language(customer_text, cfg)
+                intent = ai_reply.classify_intent(customer_text)
+                reply = ai_reply.generate_reply(customer_text, order, lang, intent, cfg["deepseek"])
         else:
             lang = ai_reply.pick_reply_language(customer_text, cfg)
             intent = ai_reply.classify_intent(customer_text)

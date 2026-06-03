@@ -100,6 +100,15 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                     if ai_reply.is_closing_message(text, cfg):
                         reply = cfg["closing_reply"]
                         intent = "closing"
+                    elif ai_reply.is_product_inquiry(text, cfg):
+                        product_reply = ai_reply.make_product_reply(order)
+                        if product_reply:
+                            reply = product_reply
+                            intent = "product_inquiry"
+                        else:
+                            lang = ai_reply.pick_reply_language(text, cfg)
+                            intent = ai_reply.classify_intent(text)
+                            reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
                     else:
                         lang = ai_reply.pick_reply_language(text, cfg)
                         intent = ai_reply.classify_intent(text)

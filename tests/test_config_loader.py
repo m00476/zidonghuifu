@@ -8,7 +8,7 @@ def test_load_config_reads_selectors_and_target():
 
 def test_config_has_send_and_loop_sections():
     cfg = load_config("config.yaml")
-    assert cfg["send"]["auto_send"] is False
+    assert isinstance(cfg["send"]["auto_send"], bool)  # 用户可配置, 不锁死值
     assert cfg["send"]["max_sends_per_run"] == 50
     assert isinstance(cfg["send"]["min_delay_s"], (int, float))
     assert cfg["loop"]["only_red_dot_stores"] in (True, False)

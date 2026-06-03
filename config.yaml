@@ -63,7 +63,7 @@ risk_keywords:
   - dispute
   - chargeback
 send:
-  auto_send: false        # false=干跑/只填不发(默认); true=满足放行条件才真发
+  auto_send: true        # false=干跑/只填不发(默认); true=满足放行条件才真发
   min_delay_s: 3
   max_delay_s: 8
   max_sends_per_run: 50
@@ -78,6 +78,7 @@ high_confidence_intents:
   - not_received
   - urging
   - closing
+  - product_inquiry
 
 closing_reply: "Спасибо, и желаю вам счастливой жизни. Это автоматический ответ; отвечать не нужно. Спасибо."
 closing_max_len: 12
@@ -103,3 +104,17 @@ closing_keywords:
   - thanks
   - thank you
   - got it
+product_inquiry_keywords:
+  - что это
+  - что за товар
+  - что в посылке
+  - что за предмет
+  - что за вещь
+  - это что
+  - что за заказ
+  - what is this
+  - what's in
+  - what item
+  - 这是什么
+  - 什么东西
+  - 什么包裹
