@@ -63,92 +63,94 @@ def process_all(session, reader, cfg, log_fn) -> dict:
     stores = list_unread_stores(session, cfg)
     if max_stores:
         stores = stores[:max_stores]
+    tabs = cfg["target"].get("tabs") or [cfg["target"].get("tab", "Unread")]
     for shop in stores:
         try:
             if not reader.select_shop(shop):
                 continue
-            reader.switch_tab(cfg["target"]["tab"])
-            for cid in reader.list_conversation_ids():
-                if max_convs and conv_count >= max_convs:
-                    break
-                if cid in processed:
-                    continue
-                processed.add(cid)
-                conv_count += 1
-                rec = _new_record(shop, cid)
-                try:
-                    if not reader.open_conversation_by_id(cid):
-                        rec["state"] = "异常:会话未找到"
-                        log_fn(rec); continue
-                    msg = reader.read_last_customer_message()
-                    if not msg:
-                        rec["state"] = "异常:未读到客户消息"
-                        session.screenshot("no_message"); log_fn(rec); continue
-                    text = msg["original"]
-                    rec["customer_msg"] = text
-                    order = reader.read_order()
-                    rec["order_id"] = order.get("order_id")
-                    rec["status"] = order.get("status")
-                    rec["logistics"] = order.get("logistics")
+            for tab in tabs:
+                reader.switch_tab(tab)
+                for cid in reader.list_conversation_ids():
+                    if max_convs and conv_count >= max_convs:
+                        break
+                    if cid in processed:
+                        continue
+                    processed.add(cid)
+                    conv_count += 1
+                    rec = _new_record(shop, cid)
+                    try:
+                        if not reader.open_conversation_by_id(cid):
+                            rec["state"] = "异常:会话未找到"
+                            log_fn(rec); continue
+                        msg = reader.read_last_customer_message()
+                        if not msg:
+                            rec["state"] = "异常:未读到客户消息"
+                            session.screenshot("no_message"); log_fn(rec); continue
+                        text = msg["original"]
+                        rec["customer_msg"] = text
+                        order = reader.read_order()
+                        rec["order_id"] = order.get("order_id")
+                        rec["status"] = order.get("status")
+                        rec["logistics"] = order.get("logistics")
 
-                    hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
-                    if hit:
-                        rec["risk"] = True
-                        rec["state"] = f"需要人工处理(命中:{','.join(matched)})"
-                        session.screenshot("risk_manual"); log_fn(rec); continue
+                        hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
+                        if hit:
+                            rec["risk"] = True
+                            rec["state"] = f"需要人工处理(命中:{','.join(matched)})"
+                            session.screenshot("risk_manual"); log_fn(rec); continue
 
-                    if ai_reply.is_closing_message(text, cfg):
-                        reply = cfg["closing_reply"]
-                        intent = "closing"
-                    elif ai_reply.is_product_inquiry(text, cfg):
-                        product_reply = ai_reply.make_product_reply(order)
-                        if product_reply:
-                            reply = product_reply
-                            intent = "product_inquiry"
+                        if ai_reply.is_closing_message(text, cfg):
+                            reply = cfg["closing_reply"]
+                            intent = "closing"
+                        elif ai_reply.is_product_inquiry(text, cfg):
+                            product_reply = ai_reply.make_product_reply(order)
+                            if product_reply:
+                                reply = product_reply
+                                intent = "product_inquiry"
+                            else:
+                                lang = ai_reply.pick_reply_language(text, cfg)
+                                intent = ai_reply.classify_intent(text)
+                                reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
                         else:
                             lang = ai_reply.pick_reply_language(text, cfg)
                             intent = ai_reply.classify_intent(text)
                             reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
-                    else:
-                        lang = ai_reply.pick_reply_language(text, cfg)
-                        intent = ai_reply.classify_intent(text)
-                        reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
-                    rec["ai_reply"] = reply
-                    reader.fill_reply(reply)
+                        rec["ai_reply"] = reply
+                        reader.fill_reply(reply)
 
-                    if sender_mod.should_auto_send(False, intent, cfg):
-                        if sent_count < cfg["send"]["max_sends_per_run"]:
-                            res = sender_mod.send_reply(page, cfg, reply)
-                            if res["sent"] and res["verified"]:
-                                sent_count += 1
-                                rec["sent"] = True
-                                rec["state"] = "已发送"
+                        if sender_mod.should_auto_send(False, intent, cfg):
+                            if sent_count < cfg["send"]["max_sends_per_run"]:
+                                res = sender_mod.send_reply(page, cfg, reply)
+                                if res["sent"] and res["verified"]:
+                                    sent_count += 1
+                                    rec["sent"] = True
+                                    rec["state"] = "已发送"
+                                else:
+                                    rec["state"] = "发送失败:" + (res["error"] or "")
+                                    session.screenshot("send_failed")
                             else:
-                                rec["state"] = "发送失败:" + (res["error"] or "")
-                                session.screenshot("send_failed")
+                                rec["state"] = "达发送上限-仅填充"
                         else:
-                            rec["state"] = "达发送上限-仅填充"
-                    else:
-                        rec["state"] = "已填充待人工确认"
-                    log_fn(rec)
-                except Exception as e:
-                    rec["state"] = "异常:" + traceback.format_exc().splitlines()[-1]
-                    log_fn(rec)
-                    if _is_browser_closed(e):
-                        raise  # 浏览器已关闭, 传给外层停止整店循环
-                    try:
-                        session.screenshot("conv_exception")
-                    except Exception:
-                        pass
-                    continue
-            if max_convs and conv_count >= max_convs:
-                break
+                            rec["state"] = "已填充待人工确认"
+                        log_fn(rec)
+                    except Exception as e:
+                        rec["state"] = "异常:" + traceback.format_exc().splitlines()[-1]
+                        log_fn(rec)
+                        if _is_browser_closed(e):
+                            raise
+                        try:
+                            session.screenshot("conv_exception")
+                        except Exception:
+                            pass
+                        continue
+                if max_convs and conv_count >= max_convs:
+                    break
         except Exception as e:
             try:
                 session.screenshot("store_exception")
             except Exception:
                 pass
             if _is_browser_closed(e):
-                break  # 浏览器已关闭, 停止整个循环
+                break
     return {"stores": len(stores), "processed": len(processed),
             "sent": sent_count, "convs": conv_count}
