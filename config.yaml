@@ -82,6 +82,7 @@ high_confidence_intents:
   - urging
   - closing
   - product_inquiry
+  - other       # 除高风险外全部自动发送
 
 closing_reply: "Спасибо, и желаю вам счастливой жизни. Это автоматический ответ; отвечать не нужно. Спасибо."
 closing_max_len: 12
