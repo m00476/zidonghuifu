@@ -118,7 +118,8 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         rec["ai_reply"] = reply
                         reader.fill_reply(reply)
 
-                        if sender_mod.should_auto_send(False, intent, cfg):
+                        # unreply 标签只填不发(已读未回复，人工确认后再发)
+                        if tab != "unreply" and sender_mod.should_auto_send(False, intent, cfg):
                             if sent_count < cfg["send"]["max_sends_per_run"]:
                                 res = sender_mod.send_reply(page, cfg, reply)
                                 if res["sent"] and res["verified"]:
