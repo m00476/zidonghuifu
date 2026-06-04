@@ -19,7 +19,10 @@ login:
     max_h: 80
 target:
   shop: "Ozon-817"
-  tab: "Unread"
+  tab: "Unread"       # run_single 调试用(单标签)
+  tabs:               # run_loop 多店铺循环用(按顺序处理每个标签)
+    - "Unread"
+    - "unreply"
 reply_language: "ru"   # 强制回复语言(Ozon一律俄语); 留空则按客户消息自动识别
 selectors:
   login_username: "input[type=text] >> nth=0"
