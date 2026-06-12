@@ -6,8 +6,6 @@ from dotenv import load_dotenv
 from core.config_loader import load_config
 from core.browser import BrowserSession
 from core.message_reader import MessageReader
-from core import risk as risk_mod
-from core import ai_reply
 from core.logger import log_record
 from core import store_navigator
 
@@ -55,31 +53,19 @@ def run_single():
         record["status"] = order.get("status")
         record["logistics"] = order.get("logistics")
 
-        hit, matched = risk_mod.detect_risk(customer_text, cfg["risk_keywords"])
-        if hit:
+        # 与 run_loop 共用同一套决策逻辑(取消订单/错发漏发/产品跳过/物流轨迹)
+        intent, reply = store_navigator._determine_reply(customer_text, order, cfg, reader)
+
+        if intent == "skip":
+            record["state"] = "跳过:产品规格咨询"
+            return _finish(record)
+        if intent == "risk":
             record["risk"] = True
-            record["state"] = f"需要人工处理(命中:{','.join(matched)})"
+            record["state"] = f"需要人工处理(命中:{reply})"
             session.screenshot("risk_manual")
             return _finish(record)
 
-        if ai_reply.is_closing_message(customer_text, cfg):
-            reply = cfg["closing_reply"]
-            intent = "closing"
-        elif ai_reply.is_product_inquiry(customer_text, cfg):
-            product_reply = ai_reply.make_product_reply(order)
-            if product_reply:
-                reply = product_reply
-                intent = "product_inquiry"
-            else:
-                lang = ai_reply.pick_reply_language(customer_text, cfg)
-                intent = ai_reply.classify_intent(customer_text)
-                reply = ai_reply.generate_reply(customer_text, order, lang, intent, cfg["deepseek"])
-        else:
-            lang = ai_reply.pick_reply_language(customer_text, cfg)
-            intent = ai_reply.classify_intent(customer_text)
-            reply = ai_reply.generate_reply(customer_text, order, lang, intent, cfg["deepseek"])
         record["ai_reply"] = reply
-
         reader.fill_reply(reply)
         record["state"] = "已填充待人工确认"
         session.screenshot("reply_filled")

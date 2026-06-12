@@ -1,0 +1,34 @@
+﻿# 生成干净的分发 zip (在【源机器】运行)
+# 排除登录缓存/git/截图/日志/侦察脚本/缓存/密钥, 生成可拷给同事的压缩包。
+$ErrorActionPreference = "Stop"
+$src = $PSScriptRoot
+$OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+$stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+$staging = Join-Path $env:TEMP "kefu_dist_$stamp"
+$zip = Join-Path ([Environment]::GetFolderPath("Desktop")) "客服自动化_$stamp.zip"
+
+Write-Host "打包中 (排除缓存/密钥/日志)..." -ForegroundColor Cyan
+
+# robocopy 复制, /XD 排除目录 /XF 排除文件; robocopy 退出码 <8 视为成功
+$null = robocopy $src $staging /E `
+    /XD "$src\.userdata" "$src\.git" "$src\screenshots" "$src\_recon" "$src\.venv" "__pycache__" `
+    /XF "*.pyc" ".env" "logs.xlsx"
+if ($LASTEXITCODE -ge 8) { Write-Host "[X] 复制失败 (robocopy=$LASTEXITCODE)" -ForegroundColor Red; exit 1 }
+
+# 分发包强制 dry-run(auto_send:false), 防止对方首次运行即真发给客户
+$cfgPath = Join-Path $staging "config.yaml"
+if (Test-Path $cfgPath) {
+    $txt = [IO.File]::ReadAllText($cfgPath)
+    $txt = $txt -replace '(?m)^(\s*auto_send:\s*)true', '${1}false'
+    [IO.File]::WriteAllText($cfgPath, $txt, (New-Object Text.UTF8Encoding $false))  # 不带BOM
+}
+
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path "$staging\*" -DestinationPath $zip
+Remove-Item $staging -Recurse -Force
+
+Write-Host "完成! 分发包: $zip" -ForegroundColor Green
+Write-Host "把它拷到同事电脑解压, 按【docs\部署手册.md】操作即可。" -ForegroundColor Cyan
+Write-Host "(注意: 分发包不含你的 .env / DeepSeek key, 对方在 setup.ps1 时粘贴自己的 key)" -ForegroundColor Yellow
+Read-Host "按回车退出"
