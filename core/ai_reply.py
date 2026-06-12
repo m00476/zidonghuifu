@@ -50,6 +50,39 @@ def is_closing_message(text: str, cfg: dict) -> bool:
     return False
 
 
+def is_cancel_request(text: str, cfg: dict) -> bool:
+    """判断客户是否在申请取消订单。"""
+    if not text or not text.strip():
+        return False
+    low = text.strip().lower()
+    return any(kw.lower() in low for kw in cfg.get("cancel_keywords", []))
+
+
+def is_wrong_product_complaint(text: str, cfg: dict) -> bool:
+    """判断客户是否反映错发/漏发问题。"""
+    if not text or not text.strip():
+        return False
+    low = text.strip().lower()
+    return any(kw.lower() in low for kw in cfg.get("wrong_product_keywords", []))
+
+
+def is_order_shipped(order: dict, cfg: dict) -> bool:
+    """根据订单 status 判断是否已发货。status 含 shipped_status_keywords 任意词则视为已发货。"""
+    status = (order.get("status") or "").lower()
+    return any(kw.lower() in status for kw in cfg.get("shipped_status_keywords", []))
+
+
+def make_cancel_reply(order: dict, cfg: dict) -> str:
+    """根据物流状态返回取消订单的固定回复。"""
+    if is_order_shipped(order, cfg):
+        return cfg["cancel_reply_shipped"]
+    return cfg["cancel_reply_not_shipped"]
+
+
+def make_wrong_product_reply(cfg: dict) -> str:
+    return cfg["wrong_product_reply"]
+
+
 def is_product_inquiry(text: str, cfg: dict) -> bool:
     """判断客户是否在问这是什么商品/包裹。"""
     if not text or not text.strip():
@@ -104,6 +137,15 @@ def build_prompt(customer_msg: str, order: dict, target_lang: str, intent: str) 
     products = ", ".join(p.get("name", "") for p in order.get("products", []))
     guide = _INTENT_GUIDE.get(intent, _INTENT_GUIDE["other"])
     lang_name = _LANG_NAME.get(target_lang, target_lang)
+
+    tracking = order.get("tracking_detail")
+    if tracking:
+        est = tracking.get("estimated_delivery") or ""
+        steps = " → ".join(tracking.get("status_lines", []))
+        tracking_str = f"；预计到达: {est}；轨迹: {steps}" if (est or steps) else ""
+    else:
+        tracking_str = ""
+
     return (
         "你是一名专业、友善的跨境电商客服。请根据客户消息和订单信息撰写回复。\n"
         f"【强制语言要求】回复必须全程使用{lang_name}，无论客户发的是表情、数字、订单号还是任何内容，"
@@ -111,7 +153,7 @@ def build_prompt(customer_msg: str, order: dict, target_lang: str, intent: str) 
         "要求：自然口语化，不要像机器模板，不要加签名，直接给出回复正文。\n"
         f"场景指引：{guide}\n\n"
         f"[订单信息] 订单号: {order.get('order_id')}；订单状态: {order.get('status')}；"
-        f"物流: {order.get('logistics')}；商品: {products}\n"
+        f"物流: {order.get('logistics')}；商品: {products}{tracking_str}\n"
         f"[客户消息] {customer_msg}\n\n回复（{lang_name}）："
     )
 

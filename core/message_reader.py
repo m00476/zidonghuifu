@@ -1,5 +1,27 @@
+import re
+
 from core.message_parser import parse_messages, extract_last_customer_message
 from core.order_reader import parse_order_panel
+
+
+def _parse_ozon_tracking_text(text: str) -> dict:
+    """从 OZON 追踪页面正文中提取预计到达日期和最新状态节点。"""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    date_re = re.compile(r"\d{2}\.\d{2}\.\d{2}")
+    status_lines = []
+    estimated_delivery = None
+    for line in lines:
+        if len(line) > 120:
+            continue
+        if date_re.search(line):
+            status_lines.append(line)
+        if estimated_delivery is None and ("预计" in line or "Ожидаемая" in line
+                                           or "Estimated" in line or "доставк" in line.lower()):
+            estimated_delivery = line
+    return {
+        "estimated_delivery": estimated_delivery,
+        "status_lines": status_lines[-6:],  # 最近 6 条带日期的状态行
+    }
 
 
 class MessageReader:
@@ -74,6 +96,26 @@ class MessageReader:
             pass
         html = self.page.locator(self.sel["order_panel"]).inner_html()
         return parse_order_panel(f"<div class='orderDatas'>{html}</div>")
+
+    def read_logistics_detail(self) -> dict | None:
+        """点击订单面板的 Check Logistics Detail 链接，新标签页加载后读取追踪文本并关闭。"""
+        link_sel = self.sel.get("logistics_detail_link", "a:has-text('Check Logistics Detail')")
+        panel = self.page.locator(self.sel["order_panel"])
+        # 订单面板可能有多个订单，取第一个有效链接
+        link = panel.locator(link_sel).first
+        if link.count() == 0:
+            return None
+        try:
+            with self.page.context.expect_page(timeout=8000) as page_info:
+                link.click()
+            tracking_page = page_info.value
+            tracking_page.wait_for_load_state("domcontentloaded", timeout=15000)
+            tracking_page.wait_for_timeout(2000)
+            body_text = tracking_page.inner_text("body")
+            tracking_page.close()
+            return _parse_ozon_tracking_text(body_text)
+        except Exception:
+            return None
 
     def fill_reply(self, text: str):
         self.page.fill(self.sel["input_box"], text)

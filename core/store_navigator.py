@@ -50,6 +50,45 @@ def _new_record(shop, conversation_id=None):
             "risk": False, "state": "init", "sent": False}
 
 
+_LOGISTICS_INTENTS = {"logistics", "not_received", "urging"}
+
+
+def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[str, str]:
+    """根据消息内容和订单数据决定意图和回复文本。
+    返回 (intent, reply_text)；高风险时返回 ("risk", matched_keywords_str)。
+    reader 不为 None 时，对物流类意图自动点开追踪链接补充轨迹信息。
+    """
+    if ai_reply.is_wrong_product_complaint(text, cfg):
+        return "wrong_product", ai_reply.make_wrong_product_reply(cfg)
+
+    if ai_reply.is_cancel_request(text, cfg):
+        return "cancel_order", ai_reply.make_cancel_reply(order, cfg)
+
+    hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
+    if hit:
+        return "risk", ",".join(matched)
+
+    if ai_reply.is_closing_message(text, cfg):
+        return "closing", cfg["closing_reply"]
+
+    if ai_reply.is_product_inquiry(text, cfg):
+        product_reply = ai_reply.make_product_reply(order)
+        if product_reply:
+            return "product_inquiry", product_reply
+
+    lang = ai_reply.pick_reply_language(text, cfg)
+    intent = ai_reply.classify_intent(text)
+
+    # 物流类意图：点开追踪链接补充实时轨迹
+    if intent in _LOGISTICS_INTENTS and reader is not None:
+        tracking = reader.read_logistics_detail()
+        if tracking:
+            order["tracking_detail"] = tracking
+
+    reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
+    return intent, reply
+
+
 def process_all(session, reader, cfg, log_fn) -> dict:
     """遍历未读店铺->每店全部未读会话: 读->风控->生成->填充->(放行则)发送->日志。
     受 loop.max_stores_per_run / loop.max_convs_per_run 单轮上限约束。"""
@@ -93,28 +132,13 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         rec["status"] = order.get("status")
                         rec["logistics"] = order.get("logistics")
 
-                        hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
-                        if hit:
+                        intent, reply = _determine_reply(text, order, cfg, reader)
+
+                        if intent == "risk":
                             rec["risk"] = True
-                            rec["state"] = f"需要人工处理(命中:{','.join(matched)})"
+                            rec["state"] = f"需要人工处理(命中:{reply})"
                             session.screenshot("risk_manual"); log_fn(rec); continue
 
-                        if ai_reply.is_closing_message(text, cfg):
-                            reply = cfg["closing_reply"]
-                            intent = "closing"
-                        elif ai_reply.is_product_inquiry(text, cfg):
-                            product_reply = ai_reply.make_product_reply(order)
-                            if product_reply:
-                                reply = product_reply
-                                intent = "product_inquiry"
-                            else:
-                                lang = ai_reply.pick_reply_language(text, cfg)
-                                intent = ai_reply.classify_intent(text)
-                                reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
-                        else:
-                            lang = ai_reply.pick_reply_language(text, cfg)
-                            intent = ai_reply.classify_intent(text)
-                            reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
                         rec["ai_reply"] = reply
                         reader.fill_reply(reply)
 

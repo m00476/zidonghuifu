@@ -40,6 +40,7 @@ selectors:
   chat_data: ".chatData"
   order_panel: ".orderDatas"
   order_tab_customer: "#tab-Customer"
+  logistics_detail_link: "a:has-text('Check Logistics Detail')"
   input_box: "textarea.el-textarea__inner"
   send_button: ".submit button"
 deepseek:
@@ -55,13 +56,10 @@ risk_keywords:
   - 纠纷
   - 赔偿
   - 补发
-  - 取消订单
-  - возврат
   - верните деньги
   - жалоба
   - спор
   - компенсац
-  - refund
   - complaint
   - dispute
   - chargeback
@@ -82,6 +80,8 @@ high_confidence_intents:
   - urging
   - closing
   - product_inquiry
+  - cancel_order
+  - wrong_product
   - other       # 除高风险外全部自动发送
 
 closing_reply: "Спасибо, и желаю вам счастливой жизни. Это автоматический ответ; отвечать не нужно. Спасибо."
@@ -108,6 +108,65 @@ closing_keywords:
   - thanks
   - thank you
   - got it
+cancel_keywords:
+  - отменить заказ
+  - отмените заказ
+  - хочу отменить
+  - можно отменить
+  - отказаться от заказа
+  - отказ от заказа
+  - cancel order
+  - cancel my order
+  - want to cancel
+  - 取消订单
+  - 想取消
+  - 能取消吗
+
+# 已发货的判断：status 含以下任意关键词视为已发货
+shipped_status_keywords:
+  - shipped
+  - delivered
+  - transit
+  - delivering
+  - returning
+  - returned
+  - completed
+  - received
+
+cancel_reply_not_shipped: >-
+  Если вы хотите отменить заказ, пожалуйста, оформите запрос на отмену
+  самостоятельно через приложение или сайт OZON. Мы сразу же примем вашу заявку.
+  Спасибо!
+
+cancel_reply_shipped: >-
+  К сожалению, ваш заказ уже передан в службу доставки, и мы не можем его
+  отменить. Пожалуйста, получите посылку в пункте выдачи. Если после получения
+  возникнут вопросы — мы обязательно поможем. Спасибо за понимание!
+
+wrong_product_keywords:
+  - не тот товар
+  - не то что заказывал
+  - не то что заказывала
+  - другой товар
+  - другая вещь
+  - не тот предмет
+  - не хватает товара
+  - не все товары
+  - missing item
+  - wrong item
+  - wrong product
+  - incorrect item
+  - 收到错误商品
+  - 发错了
+  - 漏发
+  - 少发
+  - 错发
+
+wrong_product_reply: >-
+  Нам очень жаль, что возникла проблема с вашим заказом. Пожалуйста, оформите
+  заявку на возврат средств через OZON — мы незамедлительно её примем.
+  Приносим извинения за неудобства!
+
 product_inquiry_keywords:
   - что это
   - что за товар

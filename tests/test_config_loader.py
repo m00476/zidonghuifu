@@ -13,7 +13,8 @@ def test_config_has_send_and_loop_sections():
     assert isinstance(cfg["send"]["min_delay_s"], (int, float))
     assert cfg["loop"]["only_red_dot_stores"] in (True, False)
     assert "logistics" in cfg["high_confidence_intents"]
-    assert "other" not in cfg["high_confidence_intents"]
+    assert "cancel_order" in cfg["high_confidence_intents"]
+    assert "wrong_product" in cfg["high_confidence_intents"]
 
 def test_config_loop_full_store_limits():
     cfg = load_config("config.yaml")
