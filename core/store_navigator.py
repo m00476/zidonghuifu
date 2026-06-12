@@ -58,6 +58,9 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     返回 (intent, reply_text)；高风险时返回 ("risk", matched_keywords_str)。
     reader 不为 None 时，对物流类意图自动点开追踪链接补充轨迹信息。
     """
+    if ai_reply.is_product_skip(text, cfg):
+        return "skip", ""
+
     if ai_reply.is_wrong_product_complaint(text, cfg):
         return "wrong_product", ai_reply.make_wrong_product_reply(cfg)
 
@@ -133,6 +136,10 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         rec["logistics"] = order.get("logistics")
 
                         intent, reply = _determine_reply(text, order, cfg, reader)
+
+                        if intent == "skip":
+                            rec["state"] = "跳过:产品规格咨询"
+                            log_fn(rec); continue
 
                         if intent == "risk":
                             rec["risk"] = True

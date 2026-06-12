@@ -50,6 +50,14 @@ def is_closing_message(text: str, cfg: dict) -> bool:
     return False
 
 
+def is_product_skip(text: str, cfg: dict) -> bool:
+    """判断客户是否在询问产品规格/颜色/尺寸等超出客服范围的问题，应跳过不回复。"""
+    if not text or not text.strip():
+        return False
+    low = text.strip().lower()
+    return any(kw.lower() in low for kw in cfg.get("product_skip_keywords", []))
+
+
 def is_cancel_request(text: str, cfg: dict) -> bool:
     """判断客户是否在申请取消订单。"""
     if not text or not text.strip():
