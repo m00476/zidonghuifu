@@ -97,14 +97,17 @@ class MessageReader:
         html = self.page.locator(self.sel["order_panel"]).inner_html()
         return parse_order_panel(f"<div class='orderDatas'>{html}</div>")
 
-    def read_logistics_detail(self) -> dict | None:
-        """点击订单面板的 Check Logistics Detail 链接，新标签页加载后读取追踪文本并关闭。"""
+    def read_logistics_detail(self, order_index: int = 0) -> dict | None:
+        """点击订单面板第 order_index 个 Check Logistics Detail 链接，
+        新标签页加载后读取追踪文本并关闭。多订单时按索引点对应订单的链接。"""
         link_sel = self.sel.get("logistics_detail_link", "a:has-text('Check Logistics Detail')")
         panel = self.page.locator(self.sel["order_panel"])
-        # 订单面板可能有多个订单，取第一个有效链接
-        link = panel.locator(link_sel).first
-        if link.count() == 0:
+        links = panel.locator(link_sel)
+        total = links.count()
+        if total == 0:
             return None
+        idx = order_index if order_index < total else 0
+        link = links.nth(idx)
         try:
             with self.page.context.expect_page(timeout=8000) as page_info:
                 link.click()

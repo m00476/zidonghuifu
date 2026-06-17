@@ -4,6 +4,7 @@ import traceback
 from playwright.sync_api import Error as PWError
 from core import risk as risk_mod
 from core import ai_reply
+from core import order_reader
 from core import sender as sender_mod
 
 def _is_browser_closed(exc: Exception) -> bool:
@@ -57,7 +58,20 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     """根据消息内容和订单数据决定意图和回复文本。
     返回 (intent, reply_text)；高风险时返回 ("risk", matched_keywords_str)。
     reader 不为 None 时，对物流类意图自动点开追踪链接补充轨迹信息。
+
+    多订单时：先按客户消息里的订单号选出对应订单，后续所有判断/回复都基于该订单，
+    避免客户问新订单却回复了老订单的信息。
     """
+    # 按客户消息中的订单号选出对应订单(多订单场景)；命中第几个订单也一并算出
+    orders = order.get("orders") or []
+    order = order_reader.select_order(order, text)
+    order_index = 0
+    if orders and order.get("order_id"):
+        for i, o in enumerate(orders):
+            if o.get("order_id") == order["order_id"]:
+                order_index = i
+                break
+
     if ai_reply.is_product_skip(text, cfg):
         return "skip", ""
 
@@ -85,9 +99,9 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     lang = ai_reply.pick_reply_language(text, cfg)
     intent = ai_reply.classify_intent(text)
 
-    # 物流类意图：点开追踪链接补充实时轨迹
+    # 物流类意图：点开对应订单的追踪链接补充实时轨迹
     if intent in _LOGISTICS_INTENTS and reader is not None:
-        tracking = reader.read_logistics_detail()
+        tracking = reader.read_logistics_detail(order_index)
         if tracking:
             order["tracking_detail"] = tracking
 
