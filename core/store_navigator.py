@@ -61,6 +61,9 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     if ai_reply.is_product_skip(text, cfg):
         return "skip", ""
 
+    if ai_reply.is_change_address_request(text, cfg):
+        return "change_address", cfg["change_address_reply"]
+
     if ai_reply.is_wrong_product_complaint(text, cfg):
         return "wrong_product", ai_reply.make_wrong_product_reply(cfg)
 
