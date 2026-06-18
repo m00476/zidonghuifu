@@ -77,9 +77,12 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     if ai_reply.is_product_skip(text, cfg):
         return "skip", ""
 
-    # 以下两类与具体订单无关(通用回复)，多订单也无需反问
+    # 以下几类与具体订单无关(通用回复)，多订单也无需反问
     if ai_reply.is_change_address_request(text, cfg):
         return "change_address", cfg["change_address_reply"]
+
+    if ai_reply.is_extend_pickup_request(text, cfg):
+        return "extend_pickup", cfg["extend_pickup_reply"]
 
     if ai_reply.is_wrong_product_complaint(text, cfg):
         return "wrong_product", ai_reply.make_wrong_product_reply(cfg)

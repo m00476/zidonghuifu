@@ -58,6 +58,14 @@ def is_product_skip(text: str, cfg: dict) -> bool:
     return any(kw.lower() in low for kw in cfg.get("product_skip_keywords", []))
 
 
+def is_extend_pickup_request(text: str, cfg: dict) -> bool:
+    """判断客户是否在请求延长取货点的待取/保存时间(无法延长，固定回复)。"""
+    if not text or not text.strip():
+        return False
+    low = text.strip().lower()
+    return any(kw.lower() in low for kw in cfg.get("extend_pickup_keywords", []))
+
+
 def is_change_address_request(text: str, cfg: dict) -> bool:
     """判断客户是否在请求修改收货地址(不支持，固定回复拒绝)。"""
     if not text or not text.strip():

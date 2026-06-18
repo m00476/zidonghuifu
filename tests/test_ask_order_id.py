@@ -72,3 +72,23 @@ def test_urging_multi_no_id_still_fixed_reply():
     # 催促话术内容通用, 多订单未指明也直接固定回复(不反问订单号)
     intent, reply = _determine_reply("什么时候到啊太慢了", _multi(), CFG)
     assert intent == "urging"
+
+
+def test_extend_pickup_russian_fixed_reply():
+    import copy
+    intent, reply = _determine_reply(
+        "Можно ли продлить срок хранения?", copy.deepcopy(SINGLE), CFG)
+    assert intent == "extend_pickup"
+    assert reply == CFG["extend_pickup_reply"]
+
+
+def test_extend_pickup_chinese_fixed_reply():
+    import copy
+    intent, reply = _determine_reply("能延长待取时间吗", copy.deepcopy(SINGLE), CFG)
+    assert intent == "extend_pickup"
+
+
+def test_extend_pickup_multi_no_ask():
+    # 通用话术, 多订单也不反问订单号
+    intent, reply = _determine_reply("能不能多放几天再取", _multi(), CFG)
+    assert intent == "extend_pickup"
