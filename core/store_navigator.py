@@ -64,6 +64,8 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     """
     # 按客户消息中的订单号选出对应订单(多订单场景)；命中第几个订单也一并算出
     orders = order.get("orders") or []
+    # 多订单且客户未提供订单号 → 依赖具体订单的问题需反问订单号
+    multi_no_id = len(orders) >= 2 and not order_reader.extract_order_ids(text)
     order = order_reader.select_order(order, text)
     order_index = 0
     if orders and order.get("order_id"):
@@ -75,13 +77,17 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     if ai_reply.is_product_skip(text, cfg):
         return "skip", ""
 
+    # 以下两类与具体订单无关(通用回复)，多订单也无需反问
     if ai_reply.is_change_address_request(text, cfg):
         return "change_address", cfg["change_address_reply"]
 
     if ai_reply.is_wrong_product_complaint(text, cfg):
         return "wrong_product", ai_reply.make_wrong_product_reply(cfg)
 
+    # 取消订单依赖订单状态(已发货/未发货)：多订单未指明则先问订单号
     if ai_reply.is_cancel_request(text, cfg):
+        if multi_no_id:
+            return "ask_order_id", cfg["ask_order_id_reply"]
         return "cancel_order", ai_reply.make_cancel_reply(order, cfg)
 
     hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
@@ -91,7 +97,10 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     if ai_reply.is_closing_message(text, cfg):
         return "closing", cfg["closing_reply"]
 
+    # 商品咨询用对应订单的商品名：多订单未指明则先问订单号
     if ai_reply.is_product_inquiry(text, cfg):
+        if multi_no_id:
+            return "ask_order_id", cfg["ask_order_id_reply"]
         product_reply = ai_reply.make_product_reply(order)
         if product_reply:
             return "product_inquiry", product_reply
@@ -99,11 +108,15 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     lang = ai_reply.pick_reply_language(text, cfg)
     intent = ai_reply.classify_intent(text)
 
-    # 物流类意图：点开对应订单的追踪链接补充实时轨迹
-    if intent in _LOGISTICS_INTENTS and reader is not None:
-        tracking = reader.read_logistics_detail(order_index)
-        if tracking:
-            order["tracking_detail"] = tracking
+    # 物流类意图依赖具体订单：多订单未指明则先问订单号
+    if intent in _LOGISTICS_INTENTS:
+        if multi_no_id:
+            return "ask_order_id", cfg["ask_order_id_reply"]
+        # 点开对应订单的追踪链接补充实时轨迹
+        if reader is not None:
+            tracking = reader.read_logistics_detail(order_index)
+            if tracking:
+                order["tracking_detail"] = tracking
 
     reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
     return intent, reply
