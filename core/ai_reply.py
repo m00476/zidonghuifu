@@ -171,6 +171,8 @@ def build_prompt(customer_msg: str, order: dict, target_lang: str, intent: str) 
         f"【强制语言要求】回复必须全程使用{lang_name}，无论客户发的是表情、数字、订单号还是任何内容，"
         f"都必须用{lang_name}回复，严禁使用其他语言。\n"
         "要求：自然口语化，不要像机器模板，不要加签名，直接给出回复正文。\n"
+        "【结尾要求】不要使用“随时为您服务”“竭诚为您服务”“有问题随时联系我”这类把客户引向自己的话术；"
+        f"如需引导客户进一步咨询，结尾统一表达为相当于“如还有不清楚的，可以咨询 Ozon 客服”的{lang_name}说法。\n"
         f"场景指引：{guide}\n\n"
         f"[订单信息] 订单号: {order.get('order_id')}；订单状态: {order.get('status')}；"
         f"物流: {order.get('logistics')}；商品: {products}{tracking_str}\n"

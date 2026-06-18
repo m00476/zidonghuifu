@@ -7,6 +7,7 @@ def test_build_prompt_includes_order_and_language():
     assert "06855428-0282-1" in prompt
     assert "delivered" in prompt
     assert "俄语" in prompt   # 强制语言名称出现在 prompt 里
+    assert "Ozon 客服" in prompt   # 结尾引导改为咨询 Ozon 客服
 
 def test_generate_reply_calls_deepseek(monkeypatch):
     class FakeResp:
