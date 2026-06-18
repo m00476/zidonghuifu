@@ -30,7 +30,9 @@ def test_intent_thanks():
     assert classify_intent("thank you") == "thanks"
 
 def test_intent_logistics():
-    assert classify_intent("Когда придёт посылка?") == "logistics"
+    # "在哪/物流到哪了"归 logistics(查轨迹); "когда придёт"(何时到)已改归 urging
+    assert classify_intent("Где посылка?") == "logistics"
+    assert classify_intent("Когда придёт посылка?") == "urging"
 
 def test_intent_not_received():
     assert classify_intent("Я не получил товар") == "not_received"

@@ -51,7 +51,7 @@ def _new_record(shop, conversation_id=None):
             "risk": False, "state": "init", "sent": False}
 
 
-_LOGISTICS_INTENTS = {"logistics", "not_received", "urging"}
+_LOGISTICS_INTENTS = {"logistics", "not_received"}
 
 
 def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[str, str]:
@@ -107,6 +107,10 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
 
     lang = ai_reply.pick_reply_language(text, cfg)
     intent = ai_reply.classify_intent(text)
+
+    # 催促/问何时到达：固定时效安抚话术(不查轨迹、不调DeepSeek), 内容通用无需指明订单
+    if intent == "urging":
+        return "urging", cfg["urging_reply"]
 
     # 物流类意图依赖具体订单：多订单未指明则先问订单号
     if intent in _LOGISTICS_INTENTS:

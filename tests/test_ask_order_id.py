@@ -52,3 +52,23 @@ def test_single_order_cancel_no_ask():
     import copy
     intent, reply = _determine_reply("Хочу отменить заказ", copy.deepcopy(SINGLE), CFG)
     assert intent == "cancel_order"
+
+
+def test_urging_when_arrive_fixed_reply():
+    # 问"什么时候到"归催促 → 固定时效话术, 不查轨迹不调DeepSeek
+    intent, reply = _determine_reply("Когда придёт мой заказ?", _multi(), CFG)
+    assert intent == "urging"
+    assert reply == CFG["urging_reply"]
+
+
+def test_urging_too_slow_fixed_reply():
+    import copy
+    intent, reply = _determine_reply("Почему так долго?", copy.deepcopy(SINGLE), CFG)
+    assert intent == "urging"
+    assert reply == CFG["urging_reply"]
+
+
+def test_urging_multi_no_id_still_fixed_reply():
+    # 催促话术内容通用, 多订单未指明也直接固定回复(不反问订单号)
+    intent, reply = _determine_reply("什么时候到啊太慢了", _multi(), CFG)
+    assert intent == "urging"
