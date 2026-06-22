@@ -2,8 +2,8 @@ site:
   login_url: "http://180.167.156.35:7071/#/"
   console_url: "http://180.167.156.35:7071/#/reply_ozon"
 account:
-  username: "许丹"
-  password: "miejue1026"
+  username_env: "ERP_USERNAME"
+  password_env: "ERP_PASSWORD"
 browser:
   user_data_dir: ".userdata"
   headless: false
@@ -43,13 +43,27 @@ selectors:
   logistics_detail_link: "a:has-text('Check Logistics Detail')"
   input_box: "textarea.el-textarea__inner"
   send_button: ".submit button"
+  autocomplete_popup: ".el-autocomplete-suggestion"   # 输入框历史回复自动补全浮层(会盖住发送按钮)
 deepseek:
   base_url: "https://api.deepseek.com/chat/completions"
   model: "deepseek-chat"
   api_key_env: "DEEPSEEK_API_KEY"
   temperature: 0.7
   timeout_s: 30
+  max_retries: 2
+  retry_delay_s: 1
 risk_keywords:
+  - 举报
+  - 骗人
+  - 假货
+  - 坏了
+  - 破损
+  - 少发
+  - 漏发
+  - 错发
+  - 退货
+  - 仅退款
+  - 平台介入
   - 退款
   - 投诉
   - 差评
@@ -57,14 +71,32 @@ risk_keywords:
   - 赔偿
   - 补发
   - верните деньги
+  - возврат денег
   - жалоба
   - спор
-  - компенсац
+  - компенсация
+  - обман
+  - подделка
+  - сломан
+  - поврежден
+  - не тот товар
+  - не хватает
+  - refund
+  - return
   - complaint
+  - complain
   - dispute
+  - compensation
   - chargeback
+  - scam
+  - fake
+  - broken
+  - damaged
+  - missing item
+  - wrong item
+  - компенсац
 send:
-  auto_send: true        # false=干跑/只填不发(默认); true=满足放行条件才真发
+  auto_send: false       # false=干跑/只填不发; true=满足放行条件才真发
   min_delay_s: 3
   max_delay_s: 8
   max_sends_per_run: 50

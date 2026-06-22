@@ -25,17 +25,40 @@ def _parse_ozon_tracking_text(text: str) -> dict:
 
 
 class MessageReader:
+    _REGION_CHANGED_SCRIPT = """({selector, before}) => {
+        const node = document.querySelector(selector);
+        return !!node && node.innerHTML !== before;
+    }"""
+
     def __init__(self, page, config: dict):
         self.page = page
         self.cfg = config
         self.sel = config["selectors"]
 
+    def _snapshot_html(self, selector: str) -> str:
+        try:
+            return self.page.locator(selector).inner_html()
+        except Exception:
+            return ""
+
+    def _wait_for_region_change(self, selector: str, before_html: str,
+                                timeout_ms: int = 8000, fallback_ms: int = 500) -> None:
+        try:
+            self.page.wait_for_function(
+                self._REGION_CHANGED_SCRIPT,
+                {"selector": selector, "before": before_html},
+                timeout=timeout_ms,
+            )
+        except Exception:
+            self.page.wait_for_timeout(fallback_ms)
+
     def select_shop(self, shop_name: str):
         items = self.page.locator(self.sel["shop_list_item"])
         for i in range(items.count()):
             if items.nth(i).inner_text().strip() == shop_name:
+                before = self._snapshot_html(self.sel["conversation_item"])
                 items.nth(i).click()
-                self.page.wait_for_timeout(2000)
+                self._wait_for_region_change(self.sel["conversation_item"], before)
                 return True
         return False
 
@@ -43,8 +66,9 @@ class MessageReader:
         tabs = self.page.locator(self.sel["tab_item"])
         for i in range(tabs.count()):
             if tabs.nth(i).inner_text().strip() == tab_text:
+                before = self._snapshot_html(self.sel["conversation_item"])
                 tabs.nth(i).click()
-                self.page.wait_for_timeout(1500)
+                self._wait_for_region_change(self.sel["conversation_item"], before)
                 return True
         return False
 
@@ -54,8 +78,9 @@ class MessageReader:
             return None
         first = items.first
         conv_id = first.locator("p").first.inner_text().strip()
+        before = self._snapshot_html(self.sel["chat_data"])
         first.click()
-        self.page.wait_for_timeout(2500)
+        self._wait_for_region_change(self.sel["chat_data"], before)
         return {"conversation_id": conv_id}
 
     def list_conversation_ids(self) -> list[str]:
@@ -78,8 +103,9 @@ class MessageReader:
             except Exception:
                 continue
             if cid == conversation_id:
+                before = self._snapshot_html(self.sel["chat_data"])
                 items.nth(i).click()
-                self.page.wait_for_timeout(2500)
+                self._wait_for_region_change(self.sel["chat_data"], before)
                 return True
         return False
 
@@ -90,8 +116,9 @@ class MessageReader:
 
     def read_order(self) -> dict:
         try:
+            before = self._snapshot_html(self.sel["order_panel"])
             self.page.click(self.sel["order_tab_customer"], timeout=3000)
-            self.page.wait_for_timeout(800)
+            self._wait_for_region_change(self.sel["order_panel"], before, timeout_ms=3000)
         except Exception:
             pass
         html = self.page.locator(self.sel["order_panel"]).inner_html()
@@ -122,3 +149,14 @@ class MessageReader:
 
     def fill_reply(self, text: str):
         self.page.fill(self.sel["input_box"], text)
+        # 输入框带历史回复自动补全(el-autocomplete)，填入后会弹出建议下拉，
+        # 该浮层会盖住发送按钮导致点击被拦截；按 Escape 关掉它。
+        try:
+            self.page.keyboard.press("Escape")
+            popup = self.sel.get("autocomplete_popup")
+            if popup:
+                self.page.wait_for_selector(popup, state="hidden", timeout=2000)
+            else:
+                self.page.wait_for_timeout(200)
+        except Exception:
+            pass
