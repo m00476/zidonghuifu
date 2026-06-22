@@ -100,6 +100,7 @@ send:
   min_delay_s: 3
   max_delay_s: 8
   max_sends_per_run: 50
+  verify_timeout_s: 12     # 发后验证轮询上限(秒): 聊天区刷新有延迟, 轮询重读直到检测到已发出的消息
 loop:
   only_red_dot_stores: true   # true=用shoplist接口unread字段筛未读店铺(主方案); false=全店遍历(兜底)
   shop_page_size: 300         # 路由拦截把shoplist请求size改写为此值, 渲染全部店铺

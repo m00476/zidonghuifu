@@ -65,25 +65,19 @@ def send_reply(page, cfg: dict, expected_text: str) -> dict:
         page.click(sel["send_button"])
     except Exception as e:
         return {"sent": False, "verified": False, "error": f"点击发送失败: {e}"}
-    try:
-        page.wait_for_function(
-            """({selector, previous}) => {
-                const root = document.querySelector(selector);
-                if (!root) return false;
-                const sellers = [...root.querySelectorAll('.chartItem')]
-                    .filter(item => !item.classList.contains('system') && item.textContent.trim());
-                return sellers.length > previous;
-            }""",
-            {"selector": sel["chat_data"], "previous": previous_seller_count},
-            timeout=8000,
-        )
-    except Exception:
+    # 发送后聊天区有重渲染/刷新延迟，轮询重读直到检测到我们发的那条(最多 verify_timeout_s)
+    verify_timeout = s.get("verify_timeout_s", 12)
+    deadline = time.monotonic() + verify_timeout
+    verified = False
+    while time.monotonic() < deadline:
         page.wait_for_timeout(1000)
-    try:
-        msgs = _read_messages(page, sel["chat_data"])
-        verified = reply_was_sent(msgs, expected_text, previous_seller_count)
-    except Exception:
-        verified = False
+        try:
+            msgs = _read_messages(page, sel["chat_data"])
+            if reply_was_sent(msgs, expected_text, previous_seller_count):
+                verified = True
+                break
+        except Exception:
+            pass
     time.sleep(random.uniform(s["min_delay_s"], s["max_delay_s"]))
     return {"sent": True, "verified": verified,
             "error": None if verified else "发后验证未通过"}
