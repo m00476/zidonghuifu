@@ -97,10 +97,11 @@ risk_keywords:
   - компенсац
 send:
   auto_send: false       # false=干跑/只填不发; true=满足放行条件才真发
-  min_delay_s: 3
-  max_delay_s: 8
+  min_delay_s: 1
+  max_delay_s: 3
   max_sends_per_run: 50
   verify_timeout_s: 12     # 发后验证轮询上限(秒): 聊天区刷新有延迟, 轮询重读直到检测到已发出的消息
+  verify_poll_s: 0.6       # 发后验证轮询间隔(秒): 先立即检查, 查不到再按此间隔重试
 loop:
   only_red_dot_stores: true   # true=用shoplist接口unread字段筛未读店铺(主方案); false=全店遍历(兜底)
   shop_page_size: 300         # 路由拦截把shoplist请求size改写为此值, 渲染全部店铺
