@@ -1,7 +1,9 @@
 """复盘辅助: 给 data/logs.xlsx 的"客户消息"和"AI生成回复"补中文翻译列。
 
 只翻译尚未填写中文的行; 相同文本(如固定话术)只翻一次(缓存), 省 API 调用。
-用法(仓库根目录):  python scripts/translate_logs.py
+用法(仓库根目录):
+  python scripts/translate_logs.py        # 翻译全部未翻译的行
+  python scripts/translate_logs.py 8       # 只翻译最近 8 行(其余不动)
 """
 import sys
 from pathlib import Path
@@ -38,10 +40,20 @@ def main():
         if src not in col or dst not in col:
             print(f"表头缺少列: {src} / {dst}(请先用新版跑一次, 会自动加列)"); return
 
+    # 可选: 只翻译最近 N 行
+    start_row = 2
+    if len(sys.argv) > 1:
+        try:
+            n = int(sys.argv[1])
+            start_row = max(2, ws.max_row - n + 1)
+            print(f"只翻译最近 {n} 行(第 {start_row}~{ws.max_row} 行)")
+        except ValueError:
+            print(f"参数无效: {sys.argv[1]}, 将翻译全部")
+
     cache: dict[str, str] = {}
     filled = 0
     calls = 0
-    for row in range(2, ws.max_row + 1):
+    for row in range(start_row, ws.max_row + 1):
         for src, dst in PAIRS:
             text = ws.cell(row=row, column=col[src]).value
             existing = ws.cell(row=row, column=col[dst]).value
