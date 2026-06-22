@@ -125,7 +125,10 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
             if tracking:
                 order["tracking_detail"] = tracking
 
-    reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
+    try:
+        reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
+    except RuntimeError as exc:
+        return "ai_error", str(exc)
     return intent, reply
 
 
@@ -149,11 +152,15 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                 continue
             for tab in tabs:
                 reader.switch_tab(tab)
-                for cid in reader.list_conversation_ids():
+                while True:
                     if max_convs and conv_count >= max_convs:
                         break
-                    if cid in processed:
-                        continue
+                    # 每轮从实时列表取下一个未处理会话: 发送/已读会让会话移出列表并重排,
+                    # 若用一次性快照再按ID回查, 发完头几个后剩余会大面积"会话未找到", 故每轮重读。
+                    ids = reader.list_conversation_ids()
+                    cid = next((c for c in ids if c not in processed), None)
+                    if cid is None:
+                        break
                     processed.add(cid)
                     conv_count += 1
                     rec = _new_record(shop, cid)
@@ -182,6 +189,11 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                             rec["risk"] = True
                             rec["state"] = f"需要人工处理(命中:{reply})"
                             session.screenshot("risk_manual"); log_fn(rec); continue
+
+                        if intent == "ai_error":
+                            rec["risk"] = True
+                            rec["state"] = f"需要人工处理(AI接口失败:{reply})"
+                            session.screenshot("ai_error_manual"); log_fn(rec); continue
 
                         rec["ai_reply"] = reply
                         reader.fill_reply(reply)
