@@ -1,0 +1,68 @@
+"""复盘辅助: 给 data/logs.xlsx 的"客户消息"和"AI生成回复"补中文翻译列。
+
+只翻译尚未填写中文的行; 相同文本(如固定话术)只翻一次(缓存), 省 API 调用。
+用法(仓库根目录):  python scripts/translate_logs.py
+"""
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+from openpyxl import load_workbook
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from core.config_loader import load_config
+from core import ai_reply
+from core.logger import _migrate_header
+
+LOG_XLSX = "data/logs.xlsx"
+
+# (源文本列名, 中文译文列名)
+PAIRS = [("客户消息", "客户消息(中文)"), ("AI生成回复", "AI生成回复(中文)")]
+
+
+def main():
+    load_dotenv()
+    cfg = load_config("config.yaml")
+    ds = cfg["deepseek"]
+
+    path = Path(LOG_XLSX)
+    if not path.exists():
+        print(f"未找到 {LOG_XLSX}"); return
+    wb = load_workbook(path)
+    ws = wb.active
+    _migrate_header(ws)   # 旧版(无中文列)文件先升级表头
+
+    header = [c.value for c in ws[1]]
+    col = {name: i + 1 for i, name in enumerate(header)}   # 列名 -> 1-based 列号
+    for src, dst in PAIRS:
+        if src not in col or dst not in col:
+            print(f"表头缺少列: {src} / {dst}(请先用新版跑一次, 会自动加列)"); return
+
+    cache: dict[str, str] = {}
+    filled = 0
+    calls = 0
+    for row in range(2, ws.max_row + 1):
+        for src, dst in PAIRS:
+            text = ws.cell(row=row, column=col[src]).value
+            existing = ws.cell(row=row, column=col[dst]).value
+            if not text or (existing and str(existing).strip()):
+                continue
+            text = str(text)
+            if text not in cache:
+                try:
+                    cache[text] = ai_reply.translate_text(text, ds)
+                    calls += 1
+                except Exception as e:
+                    print(f"第{row}行翻译失败: {e}")
+                    cache[text] = ""
+            if cache[text]:
+                ws.cell(row=row, column=col[dst], value=cache[text])
+                filled += 1
+        if row % 20 == 0:
+            wb.save(path)   # 周期性保存, 防中断丢失
+    wb.save(path)
+    print(f"完成: 填充 {filled} 个译文, 实际调用翻译 {calls} 次(缓存命中省下其余)。")
+
+
+if __name__ == "__main__":
+    main()

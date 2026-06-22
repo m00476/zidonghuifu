@@ -1,6 +1,7 @@
 import os
 import re
 import string
+import time
 
 import requests
 
@@ -193,15 +194,57 @@ def generate_reply(customer_msg: str, order: dict, target_lang: str,
     if not api_key:
         raise RuntimeError(f"缺少环境变量 {deepseek_cfg['api_key_env']}（请在 .env 配置 DeepSeek key）")
     prompt = build_prompt(customer_msg, order, target_lang, intent)
-    resp = requests.post(
-        deepseek_cfg["base_url"],
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        json={
-            "model": deepseek_cfg["model"],
-            "messages": [{"role": "user", "content": prompt}],
-            "temperature": deepseek_cfg.get("temperature", 0.7),
-        },
-        timeout=deepseek_cfg.get("timeout_s", 30),
-    )
-    resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"].strip()
+    attempts = max(1, int(deepseek_cfg.get("max_retries", 2)))
+    delay_s = float(deepseek_cfg.get("retry_delay_s", 1))
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            resp = requests.post(
+                deepseek_cfg["base_url"],
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": deepseek_cfg["model"],
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": deepseek_cfg.get("temperature", 0.7),
+                },
+                timeout=deepseek_cfg.get("timeout_s", 30),
+            )
+            resp.raise_for_status()
+            return resp.json()["choices"][0]["message"]["content"].strip()
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < attempts - 1 and delay_s > 0:
+                time.sleep(delay_s)
+    raise RuntimeError(f"DeepSeek 接口调用失败: {last_error}")
+
+
+def translate_text(text: str, deepseek_cfg: dict) -> str:
+    """把任意语言文本翻译成简体中文(供日志复盘)。空文本直接返回空串。"""
+    if not text or not text.strip():
+        return ""
+    api_key = os.environ.get(deepseek_cfg["api_key_env"])
+    if not api_key:
+        raise RuntimeError(f"缺少环境变量 {deepseek_cfg['api_key_env']}（请在 .env 配置 DeepSeek key）")
+    prompt = ("把下面的文本翻译成简体中文，只输出译文，不要加任何解释、引号或原文：\n\n" + text)
+    attempts = max(1, int(deepseek_cfg.get("max_retries", 2)))
+    delay_s = float(deepseek_cfg.get("retry_delay_s", 1))
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            resp = requests.post(
+                deepseek_cfg["base_url"],
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": deepseek_cfg["model"],
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0,
+                },
+                timeout=deepseek_cfg.get("timeout_s", 30),
+            )
+            resp.raise_for_status()
+            return resp.json()["choices"][0]["message"]["content"].strip()
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < attempts - 1 and delay_s > 0:
+                time.sleep(delay_s)
+    raise RuntimeError(f"DeepSeek 翻译失败: {last_error}")

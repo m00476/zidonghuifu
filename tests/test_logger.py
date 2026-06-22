@@ -25,3 +25,44 @@ def test_log_appends_second_row(tmp_path):
     log_record(str(xlsx), rec)
     wb = load_workbook(xlsx)
     assert wb.active.max_row == 3
+
+
+def test_log_includes_translation_columns(tmp_path):
+    xlsx = tmp_path / "logs.xlsx"
+    log_record(str(xlsx), {
+        "time": "t", "shop": "s", "conversation_id": "c",
+        "customer_msg": "Привет", "customer_msg_zh": "你好",
+        "order_id": "o", "status": "st", "logistics": "l",
+        "ai_reply": "Здравствуйте", "ai_reply_zh": "您好",
+        "risk": False, "state": "filled", "sent": False})
+    ws = load_workbook(xlsx).active
+    hdr = [c.value for c in ws[1]]
+    assert "客户消息(中文)" in hdr and "AI生成回复(中文)" in hdr
+    row = {hdr[i]: ws.cell(row=2, column=i + 1).value for i in range(len(hdr))}
+    assert row["客户消息(中文)"] == "你好"
+    assert row["AI生成回复(中文)"] == "您好"
+
+
+def test_migrate_old_header_inserts_translation_columns(tmp_path):
+    """旧版(11列, 无中文列)文件再写入时应自动迁移表头并对齐数据。"""
+    from openpyxl import Workbook
+    xlsx = tmp_path / "logs.xlsx"
+    old_headers = ["处理时间", "店铺名", "会话ID", "客户消息", "订单号", "订单状态",
+                   "物流状态", "AI生成回复", "风险标记", "状态", "是否已发送"]
+    wb = Workbook(); ws = wb.active
+    ws.append(old_headers)
+    ws.append(["t", "Ozon-1", "cid", "Привет", "oid", "delivered",
+               "L", "Здравствуйте", False, "filled", True])
+    wb.save(xlsx)
+
+    log_record(str(xlsx), {"time": "t2", "shop": "Ozon-2", "conversation_id": "c2",
+                           "customer_msg": "m", "order_id": "o2", "status": "s2",
+                           "logistics": "l2", "ai_reply": "r2",
+                           "risk": False, "state": "f2", "sent": False})
+    ws = load_workbook(xlsx).active
+    assert [c.value for c in ws[1]] == HEADERS
+    # 旧行数据应随插列对齐: 订单号仍在"订单号"列
+    hdr = [c.value for c in ws[1]]
+    oid_col = hdr.index("订单号") + 1
+    assert ws.cell(row=2, column=oid_col).value == "oid"
+    assert ws.cell(row=2, column=hdr.index("AI生成回复") + 1).value == "Здравствуйте"

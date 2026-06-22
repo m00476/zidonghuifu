@@ -1,11 +1,31 @@
 from pathlib import Path
 from openpyxl import Workbook, load_workbook
 
-HEADERS = ["处理时间", "店铺名", "会话ID", "客户消息", "订单号", "订单状态",
-           "物流状态", "AI生成回复", "风险标记", "状态", "是否已发送"]
+HEADERS = ["处理时间", "店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号",
+           "订单状态", "物流状态", "AI生成回复", "AI生成回复(中文)", "风险标记",
+           "状态", "是否已发送"]
 
-_FIELD_ORDER = ["time", "shop", "conversation_id", "customer_msg", "order_id",
-                "status", "logistics", "ai_reply", "risk", "state", "sent"]
+_FIELD_ORDER = ["time", "shop", "conversation_id", "customer_msg", "customer_msg_zh",
+                "order_id", "status", "logistics", "ai_reply", "ai_reply_zh",
+                "risk", "state", "sent"]
+
+
+def _migrate_header(ws) -> None:
+    """把旧版(无中文列)表头升级为新表头: 在 客户消息 / AI生成回复 后各插一列。
+    已是新表头则不动。"""
+    current = [c.value for c in ws[1]]
+    if current == HEADERS:
+        return
+    if "客户消息" in current and "客户消息(中文)" not in current:
+        ci = current.index("客户消息") + 1            # 1-based
+        ws.insert_cols(ci + 1)
+        ws.cell(row=1, column=ci + 1, value="客户消息(中文)")
+        hdr = [c.value for c in ws[1]]
+        if "AI生成回复" in hdr and "AI生成回复(中文)" not in hdr:
+            ai = hdr.index("AI生成回复") + 1
+            ws.insert_cols(ai + 1)
+            ws.cell(row=1, column=ai + 1, value="AI生成回复(中文)")
+
 
 def log_record(xlsx_path: str, record: dict) -> None:
     path = Path(xlsx_path)
@@ -13,6 +33,7 @@ def log_record(xlsx_path: str, record: dict) -> None:
     if path.exists():
         wb = load_workbook(path)
         ws = wb.active
+        _migrate_header(ws)
     else:
         wb = Workbook()
         ws = wb.active

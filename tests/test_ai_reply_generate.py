@@ -1,3 +1,5 @@
+import requests
+
 import core.ai_reply as ai
 
 def test_build_prompt_includes_order_and_language():
@@ -29,3 +31,51 @@ def test_generate_reply_calls_deepseek(monkeypatch):
                               target_lang="ru", intent="logistics", deepseek_cfg=cfg)
     assert "доставлен" in reply
     assert captured["json"]["model"] == "deepseek-chat"
+
+
+def test_translate_text_calls_deepseek(monkeypatch):
+    class FakeResp:
+        def raise_for_status(self): pass
+        def json(self): return {"choices": [{"message": {"content": "你好"}}]}
+    captured = {}
+    def fake_post(url, **kwargs):
+        captured["json"] = kwargs.get("json")
+        return FakeResp()
+    monkeypatch.setattr(ai.requests, "post", fake_post)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    cfg = {"base_url": "https://api.deepseek.com/chat/completions",
+           "model": "deepseek-chat", "api_key_env": "DEEPSEEK_API_KEY", "timeout_s": 30}
+    assert ai.translate_text("Привет", cfg) == "你好"
+    assert ai.translate_text("", cfg) == ""        # 空文本不调用
+    assert captured["json"]["temperature"] == 0    # 翻译用确定性温度
+def test_generate_reply_retries_transient_deepseek_failure(monkeypatch):
+    class FakeResp:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"choices": [{"message": {"content": "retry success"}}]}
+
+    attempts = {"count": 0}
+
+    def fake_post(*args, **kwargs):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise requests.Timeout("temporary timeout")
+        return FakeResp()
+
+    monkeypatch.setattr(ai.requests, "post", fake_post)
+    monkeypatch.setattr(ai.time, "sleep", lambda *_: None)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-test")
+    cfg = {
+        "base_url": "https://api.deepseek.com/chat/completions",
+        "model": "deepseek-chat",
+        "api_key_env": "DEEPSEEK_API_KEY",
+        "temperature": 0.7,
+        "timeout_s": 30,
+        "max_retries": 2,
+        "retry_delay_s": 0,
+    }
+
+    reply = ai.generate_reply("Where is it?", {"order_id": "X", "products": []}, "ru", "logistics", cfg)
+
+    assert reply == "retry success"
+    assert attempts["count"] == 2
