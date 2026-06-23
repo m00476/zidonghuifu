@@ -13,3 +13,10 @@ __pycache__/
 venv/
 # 密钥
 .env
+
+# Local/private workspace files
+.claude/
+.pytest_cache/
+dist/
+_recon/analyze_run.py
+_recon/check_sent.py

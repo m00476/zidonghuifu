@@ -1,57 +1,124 @@
-﻿# 客服消息自动化系统 - 一键安装 (Windows)
-# 双击运行, 或右键“使用 PowerShell 运行”
+# Customer service automation - one-click setup for Windows
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
-Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  客服消息自动化系统 - 一键安装" -ForegroundColor Cyan
-Write-Host "==================================================" -ForegroundColor Cyan
-
-# 1. 检查 Python
-$py = Get-Command python -ErrorAction SilentlyContinue
-if (-not $py) {
-    Write-Host "[X] 未检测到 Python。" -ForegroundColor Red
-    Write-Host "    请先安装 Python 3.12: https://www.python.org/downloads/"
-    Write-Host "    安装时务必勾选【Add python.exe to PATH】, 装完重开本窗口再运行。"
-    Read-Host "按回车退出"; exit 1
-}
-Write-Host "[1/5] Python: $(python --version)" -ForegroundColor Green
-
-# 2. 安装依赖
-Write-Host "[2/5] 安装依赖 (pip install)..." -ForegroundColor Green
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-if ($LASTEXITCODE -ne 0) { Write-Host "[X] 依赖安装失败" -ForegroundColor Red; Read-Host "按回车退出"; exit 1 }
-
-# 3. 下载浏览器内核 (关键, 约150MB)
-Write-Host "[3/5] 下载 Chromium 浏览器内核 (约150MB, 请耐心等待)..." -ForegroundColor Green
-python -m playwright install chromium
-if ($LASTEXITCODE -ne 0) { Write-Host "[X] 浏览器内核下载失败, 检查网络后重试" -ForegroundColor Red; Read-Host "按回车退出"; exit 1 }
-
-# 4. 创建 .env (DeepSeek key)
-Write-Host "[4/5] 配置 DeepSeek API Key" -ForegroundColor Green
-if (Test-Path ".env") {
-    Write-Host "    .env 已存在, 跳过。如需更换 key 请手动编辑 .env。"
-} else {
-    $key = Read-Host "    请粘贴 DeepSeek API Key (形如 sk-xxxx)"
-    [IO.File]::WriteAllText("$PSScriptRoot\.env", "DEEPSEEK_API_KEY=$key", [Text.Encoding]::ASCII)
-    Write-Host "    .env 已创建。"
+function Pause-And-Exit($Code) {
+    Write-Host ""
+    Read-Host "Press Enter to exit"
+    exit $Code
 }
 
-# 5. 自检
-Write-Host "[5/5] 自检..." -ForegroundColor Green
-python -c "import ddddocr, playwright, openpyxl, yaml, requests, bs4; print('    依赖导入 OK')"
-if ($LASTEXITCODE -ne 0) { Write-Host "[X] 依赖导入失败" -ForegroundColor Red; Read-Host "按回车退出"; exit 1 }
-$conn = Test-NetConnection -ComputerName 180.167.156.35 -Port 7071 -WarningAction SilentlyContinue
-if ($conn.TcpTestSucceeded) {
-    Write-Host "    ERP 内网连通 OK (180.167.156.35:7071)" -ForegroundColor Green
-} else {
-    Write-Host "    [!] 连不上 ERP (180.167.156.35:7071) - 请确认已连公司内网/VPN, 否则无法登录" -ForegroundColor Yellow
+function Read-DotEnv($Path) {
+    $values = [ordered]@{}
+    if (!(Test-Path $Path)) { return $values }
+    foreach ($line in [IO.File]::ReadAllLines($Path, [Text.Encoding]::UTF8)) {
+        if ([string]::IsNullOrWhiteSpace($line) -or $line.TrimStart().StartsWith("#")) { continue }
+        $idx = $line.IndexOf("=")
+        if ($idx -le 0) { continue }
+        $name = $line.Substring(0, $idx).Trim()
+        $value = $line.Substring($idx + 1)
+        $values[$name] = $value
+    }
+    return $values
+}
+
+function Convert-SecureStringToPlainText($SecureValue) {
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureValue)
+    try {
+        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    }
+}
+
+function Read-RequiredSecret($Name, $Label, $ExistingValue) {
+    while ($true) {
+        if ([string]::IsNullOrWhiteSpace($ExistingValue)) {
+            $secure = Read-Host "Enter ${Label}" -AsSecureString
+        } else {
+            $secure = Read-Host "Enter ${Label} (press Enter to keep current value)" -AsSecureString
+        }
+        $value = Convert-SecureStringToPlainText $secure
+        if (![string]::IsNullOrWhiteSpace($value)) { return $value }
+        if (![string]::IsNullOrWhiteSpace($ExistingValue)) { return $ExistingValue }
+        Write-Host "    ${Name} is required." -ForegroundColor Yellow
+    }
+}
+
+function Save-DotEnv($Path, $Values) {
+    $lines = @(
+        "DEEPSEEK_API_KEY=$($Values['DEEPSEEK_API_KEY'])",
+        "ERP_USERNAME=$($Values['ERP_USERNAME'])",
+        "ERP_PASSWORD=$($Values['ERP_PASSWORD'])"
+    )
+    [IO.File]::WriteAllText($Path, ($lines -join [Environment]::NewLine) + [Environment]::NewLine, (New-Object Text.UTF8Encoding $false))
+}
+
+function Force-ManualSendMode() {
+    $cfgPath = Join-Path $PSScriptRoot "config.yaml"
+    if (!(Test-Path $cfgPath)) { return }
+    $txt = [IO.File]::ReadAllText($cfgPath, [Text.Encoding]::UTF8)
+    $txt = $txt -replace '(?m)^(\s*auto_send:\s*)true', '${1}false'
+    [IO.File]::WriteAllText($cfgPath, $txt, (New-Object Text.UTF8Encoding $false))
 }
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  安装完成! 双击【运行.bat】即可启动。" -ForegroundColor Green
-Write-Host "  首次默认干跑模式(只填不发); 发送行为见 config.yaml 的 send.auto_send。" -ForegroundColor Cyan
+Write-Host "  Customer service automation - one-click setup" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
-Read-Host "按回车退出"
+
+try {
+    Write-Host "[1/6] Checking Python..." -ForegroundColor Green
+    $py = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $py) {
+        Write-Host "[X] Python was not found." -ForegroundColor Red
+        Write-Host "    Install Python 3.10+ first. Python 3.12 is recommended."
+        Write-Host "    During installation, check: Add python.exe to PATH."
+        Pause-And-Exit 1
+    }
+    python --version
+
+    Write-Host "[2/6] Installing Python dependencies..." -ForegroundColor Green
+    python -m pip install --upgrade pip
+    if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed" }
+    python -m pip install -r requirements.txt
+    if ($LASTEXITCODE -ne 0) { throw "dependency install failed" }
+
+    Write-Host "[3/6] Installing Playwright Chromium..." -ForegroundColor Green
+    python -m playwright install chromium
+    if ($LASTEXITCODE -ne 0) { throw "Chromium install failed. Check network and retry." }
+
+    Write-Host "[4/6] Configuring .env..." -ForegroundColor Green
+    $envPath = Join-Path $PSScriptRoot ".env"
+    $envValues = Read-DotEnv $envPath
+    $envValues["DEEPSEEK_API_KEY"] = Read-RequiredSecret "DEEPSEEK_API_KEY" "DeepSeek API Key (sk-xxxx)" $envValues["DEEPSEEK_API_KEY"]
+    $envValues["ERP_USERNAME"] = Read-RequiredSecret "ERP_USERNAME" "ERP username" $envValues["ERP_USERNAME"]
+    $envValues["ERP_PASSWORD"] = Read-RequiredSecret "ERP_PASSWORD" "ERP password" $envValues["ERP_PASSWORD"]
+    Save-DotEnv $envPath $envValues
+    Write-Host "    .env saved." -ForegroundColor Green
+
+    Write-Host "[5/6] Enforcing first-run safe mode..." -ForegroundColor Green
+    Force-ManualSendMode
+    New-Item -ItemType Directory -Force -Path "data", "screenshots" | Out-Null
+    Write-Host "    auto_send: false is enforced." -ForegroundColor Green
+
+    Write-Host "[6/6] Self-check..." -ForegroundColor Green
+    $importCheck = "import ddddocr, playwright, openpyxl, yaml, requests, bs4; print('    dependency import OK')"
+    python -c $importCheck
+    if ($LASTEXITCODE -ne 0) { throw "dependency import failed" }
+    $conn = Test-NetConnection -ComputerName 180.167.156.35 -Port 7071 -WarningAction SilentlyContinue
+    if ($conn.TcpTestSucceeded) {
+        Write-Host "    ERP network OK (180.167.156.35:7071)" -ForegroundColor Green
+    } else {
+        Write-Host "    [!] ERP is not reachable. Connect company network or VPN before running." -ForegroundColor Yellow
+    }
+
+    Write-Host "==================================================" -ForegroundColor Cyan
+    Write-Host "  Setup complete. Double-click run.bat or the Chinese run script to start." -ForegroundColor Green
+    Write-Host "  First run is manual-review mode. Edit config.yaml send.auto_send only after testing." -ForegroundColor Cyan
+    Write-Host "==================================================" -ForegroundColor Cyan
+    Pause-And-Exit 0
+} catch {
+    Write-Host "[X] Setup failed: $($_.Exception.Message)" -ForegroundColor Red
+    Pause-And-Exit 1
+}

@@ -6,13 +6,14 @@ $OutputEncoding = [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
 $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
 $staging = Join-Path $env:TEMP "kefu_dist_$stamp"
-$zip = Join-Path ([Environment]::GetFolderPath("Desktop")) "客服自动化_$stamp.zip"
+$distDir = Join-Path $src "dist"
+$zip = Join-Path $distDir "客服自动化_$stamp.zip"
 
 Write-Host "打包中 (排除缓存/密钥/日志)..." -ForegroundColor Cyan
 
 # robocopy 复制, /XD 排除目录 /XF 排除文件; robocopy 退出码 <8 视为成功
 $null = robocopy $src $staging /E `
-    /XD "$src\.userdata" "$src\.git" "$src\screenshots" "$src\_recon" "$src\.venv" "__pycache__" `
+    /XD "$src\.userdata" "$src\.git" "$src\screenshots" "$src\_recon" "$src\.venv" "$src\.pytest_cache" "$src\.claude" "$src\dist" "__pycache__" `
     /XF "*.pyc" ".env" "logs.xlsx"
 if ($LASTEXITCODE -ge 8) { Write-Host "[X] 复制失败 (robocopy=$LASTEXITCODE)" -ForegroundColor Red; exit 1 }
 
@@ -24,6 +25,7 @@ if (Test-Path $cfgPath) {
     [IO.File]::WriteAllText($cfgPath, $txt, (New-Object Text.UTF8Encoding $false))  # 不带BOM
 }
 
+if (!(Test-Path $distDir)) { New-Item -ItemType Directory -Path $distDir | Out-Null }
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path "$staging\*" -DestinationPath $zip
 Remove-Item $staging -Recurse -Force
@@ -31,4 +33,6 @@ Remove-Item $staging -Recurse -Force
 Write-Host "完成! 分发包: $zip" -ForegroundColor Green
 Write-Host "把它拷到同事电脑解压, 按【docs\部署手册.md】操作即可。" -ForegroundColor Cyan
 Write-Host "(注意: 分发包不含你的 .env / DeepSeek key, 对方在 setup.ps1 时粘贴自己的 key)" -ForegroundColor Yellow
-Read-Host "按回车退出"
+if ([Environment]::UserInteractive -and $Host.Name -ne "ConsoleHost") {
+    Read-Host "按回车退出"
+}

@@ -1,4 +1,6 @@
-from core.config_loader import load_config
+import pytest
+
+from core.config_loader import load_config, resolve_account_credentials
 
 def test_load_config_reads_selectors_and_target():
     cfg = load_config("config.yaml")
@@ -29,3 +31,27 @@ def test_config_closing_section():
     assert "谢谢" in cfg["closing_keywords"]
     assert cfg["closing_max_len"] == 12
     assert "closing" in cfg["high_confidence_intents"]
+
+
+def test_account_credentials_come_from_environment(monkeypatch):
+    cfg = {"account": {"username_env": "ERP_USERNAME", "password_env": "ERP_PASSWORD"}}
+    monkeypatch.setenv("ERP_USERNAME", "demo-user")
+    monkeypatch.setenv("ERP_PASSWORD", "demo-pass")
+
+    assert resolve_account_credentials(cfg) == ("demo-user", "demo-pass")
+
+
+def test_account_credentials_fail_when_missing(monkeypatch):
+    cfg = {"account": {"username_env": "ERP_USERNAME", "password_env": "ERP_PASSWORD"}}
+    monkeypatch.delenv("ERP_USERNAME", raising=False)
+    monkeypatch.delenv("ERP_PASSWORD", raising=False)
+
+    with pytest.raises(RuntimeError, match="ERP_USERNAME, ERP_PASSWORD"):
+        resolve_account_credentials(cfg)
+
+
+def test_config_defaults_to_manual_review_before_send():
+    cfg = load_config("config.yaml")
+    assert cfg["send"]["auto_send"] is False
+    assert cfg["account"]["username_env"] == "ERP_USERNAME"
+    assert cfg["account"]["password_env"] == "ERP_PASSWORD"

@@ -3,6 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, Page, TimeoutError as PWTimeout
 import ddddocr
 
+from core.config_loader import resolve_account_credentials
 from core.shop_unread import parse_shop_unread, rewrite_size
 
 
@@ -52,14 +53,15 @@ class BrowserSession:
         return self.ocr.classification(cap.screenshot())
 
     def login(self):
-        sel, acc = self.cfg["selectors"], self.cfg["account"]
+        sel = self.cfg["selectors"]
+        username, password = resolve_account_credentials(self.cfg)
         self.page.goto(self.cfg["site"]["login_url"], wait_until="networkidle")
         self.page.wait_for_timeout(1500)
         for attempt in range(self.cfg["login"]["max_retries"]):
             if not self._needs_login():
                 return True
-            self.page.fill(sel["login_username"], acc["username"])
-            self.page.fill(sel["login_password"], acc["password"])
+            self.page.fill(sel["login_username"], username)
+            self.page.fill(sel["login_password"], password)
             self.page.fill(sel["login_captcha"], self._solve_captcha())
             self.page.click(sel["login_button"])
             self.page.wait_for_timeout(3000)
