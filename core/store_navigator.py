@@ -6,6 +6,10 @@ from core import risk as risk_mod
 from core import ai_reply
 from core import order_reader
 from core import sender as sender_mod
+from core.message_parser import extract_last_customer_message
+
+# UI 标签名 -> 接口 find_type
+_TAB_FIND_TYPE = {"Unread": "unread", "unreply": "unreply", "All": "all"}
 
 def _is_browser_closed(exc: Exception) -> bool:
     """判断异常是否因浏览器/页面已关闭, 此时应停止整个循环。"""
@@ -231,6 +235,113 @@ def process_all(session, reader, cfg, log_fn) -> dict:
             except Exception:
                 pass
             if _is_browser_closed(e):
+                break
+    return {"stores": len(stores), "processed": len(processed),
+            "sent": sent_count, "convs": conv_count}
+
+
+# ===================== API 版(脱离浏览器) =====================
+
+def _api_unread_stores(api, cfg: dict) -> list[str]:
+    """用 shoplist 接口的未读数筛选/排序店铺(逻辑同 list_unread_stores)。"""
+    shop_unread = api.list_shops(cfg["loop"].get("shop_page_size", 300))
+    if not cfg["loop"].get("only_red_dot_stores", True):
+        return list(shop_unread.keys())
+    nz = [(name, n) for name, n in shop_unread.items() if n > 0]
+    nz.sort(key=lambda x: x[1], reverse=True)
+    return [name for name, _ in nz]
+
+
+def _verify_sent_api(api, chat_id: str, shop: str, expected: str) -> bool:
+    """重新拉取消息, 确认最后一条卖家消息为我们发的内容(message/list 干净可靠, 无DOM竞态)。"""
+    try:
+        msgs = api.get_messages(chat_id, shop)
+    except Exception:
+        return False
+    sellers = [m for m in msgs if m["role"] == "seller" and m.get("original")]
+    if not sellers:
+        return False
+    norm_last = "".join((sellers[-1]["original"] or "").split())
+    norm_exp = "".join((expected or "").split())
+    return bool(norm_exp) and norm_exp[:20] in norm_last
+
+
+def process_all_api(api, cfg: dict, log_fn) -> dict:
+    """API 版多店铺循环: 登录后用 ErpApi 收发, 判断逻辑与 process_all 完全一致。
+    会话用 chat_id 直接定位(根治"会话未找到"), 发送后用 message/list 确定性验证。"""
+    loop_cfg = cfg["loop"]
+    max_stores = loop_cfg.get("max_stores_per_run", 0)
+    max_convs = loop_cfg.get("max_convs_per_run", 0)
+    conv_page_size = loop_cfg.get("conv_page_size", 50)
+    sent_count = 0
+    conv_count = 0
+    processed = set()
+    stores = _api_unread_stores(api, cfg)
+    if max_stores:
+        stores = stores[:max_stores]
+    tabs = cfg["target"].get("tabs") or [cfg["target"].get("tab", "Unread")]
+    for shop in stores:
+        for tab in tabs:
+            find_type = _TAB_FIND_TYPE.get(tab, tab.lower())
+            try:
+                convs = api.list_conversations(shop, find_type, page=1, size=conv_page_size)
+            except Exception:
+                continue
+            for c in convs:
+                cid = c.get("chat_id")
+                if not cid or cid in processed:
+                    continue
+                if max_convs and conv_count >= max_convs:
+                    break
+                processed.add(cid)
+                conv_count += 1
+                rec = _new_record(shop, cid)
+                try:
+                    msgs = api.get_messages(cid, shop)
+                    last = extract_last_customer_message(msgs)
+                    if not last or not last.get("original"):
+                        rec["state"] = "异常:未读到客户消息"
+                        log_fn(rec); continue
+                    text = last["original"]
+                    rec["customer_msg"] = text
+                    order = api.get_order(cid, shop)
+                    rec["order_id"] = order.get("order_id")
+                    rec["status"] = order.get("status")
+                    rec["logistics"] = order.get("logistics")
+
+                    intent, reply = _determine_reply(text, order, cfg, reader=None)
+
+                    if intent == "skip":
+                        rec["state"] = "跳过:产品规格咨询"; log_fn(rec); continue
+                    if intent == "risk":
+                        rec["risk"] = True
+                        rec["state"] = f"需要人工处理(命中:{reply})"; log_fn(rec); continue
+                    if intent == "ai_error":
+                        rec["risk"] = True
+                        rec["state"] = f"需要人工处理(AI接口失败:{reply})"; log_fn(rec); continue
+
+                    rec["ai_reply"] = reply
+                    if sender_mod.should_auto_send(False, intent, cfg):
+                        if sent_count < cfg["send"]["max_sends_per_run"]:
+                            try:
+                                api.send_message(cid, shop, reply)
+                                if _verify_sent_api(api, cid, shop, reply):
+                                    sent_count += 1
+                                    rec["sent"] = True
+                                    rec["state"] = "已发送"
+                                else:
+                                    rec["state"] = "发送失败:发后验证未通过"
+                            except Exception as se:
+                                rec["state"] = "发送失败:" + str(se)[:60]
+                        else:
+                            rec["state"] = "达发送上限-仅生成"
+                    else:
+                        rec["state"] = "已生成待人工确认"
+                    log_fn(rec)
+                except Exception:
+                    rec["state"] = "异常:" + traceback.format_exc().splitlines()[-1]
+                    log_fn(rec); continue
+            if max_convs and conv_count >= max_convs:
                 break
     return {"stores": len(stores), "processed": len(processed),
             "sent": sent_count, "convs": conv_count}

@@ -190,6 +190,14 @@ class ErpApi:
         self.timeout = timeout_s
         self._auth = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
 
+    def list_shops(self, size: int = 300) -> dict:
+        """conversations/shoplist -> {店铺名: 未读数}(复用 parse_shop_unread)。"""
+        from core.shop_unread import parse_shop_unread
+        r = requests.get(f"{self.base}/conversations/shoplist", headers=self._auth,
+                         params={"size": size, "user": self.user}, timeout=self.timeout)
+        r.raise_for_status()
+        return parse_shop_unread(r.json())
+
     def list_conversations(self, shop_name: str, find_type: str = "unread",
                            page: int = 1, size: int = 50) -> list[dict]:
         r = requests.get(f"{self.base}/conversations/list", headers=self._auth,

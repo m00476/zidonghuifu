@@ -118,5 +118,30 @@ def run_loop():
         session.close()
 
 
+def run_loop_api():
+    """API 版多店铺循环(脱离浏览器): 无头登录拿 token -> ErpApi 收发。
+    判断逻辑与 run_loop 完全一致, 但不爬 DOM、不点按钮。"""
+    from urllib.parse import urlparse
+    from core import erp_api
+    from core.config_loader import resolve_account_credentials
+
+    load_dotenv()
+    cfg = load_config("config.yaml")
+    user, pw = resolve_account_credentials(cfg)
+    p = urlparse(cfg["site"]["login_url"])
+    site = f"{p.scheme}://{p.netloc}"
+    token = erp_api.login(site, user, pw)
+    api = erp_api.ErpApi(f"{site}/shopeeApi/ozon", token, user)
+    summary = store_navigator.process_all_api(
+        api, cfg, lambda r: log_record(LOG_XLSX, r)
+    )
+    print("LOOP DONE(API):", summary)
+    return summary
+
+
 if __name__ == "__main__":
-    run_loop()
+    import sys as _sys
+    if "--api" in _sys.argv:
+        run_loop_api()
+    else:
+        run_loop()
