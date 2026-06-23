@@ -97,6 +97,17 @@ python scripts/translate_logs.py 50      # 只翻最近 50 行
 
 相同文本（固定话术）只翻一次（缓存），省 API 调用。需要有效 DeepSeek key。
 
+## 生成可读报告
+
+把日志整理成便于核对的 Markdown 报告（已发送/未发送分组，含客户消息和回复）：
+
+```powershell
+python scripts/translate_logs.py 50      # 先补中文（可选）
+python scripts/make_report.py 50          # 生成报告，默认最近 50 行
+```
+
+报告输出到 `data/发送报告.md`，用记事本或 Markdown 工具打开核对。
+
 ## 重要配置
 
 - `account.username_env` / `account.password_env`：ERP 账号密码对应的环境变量名。
