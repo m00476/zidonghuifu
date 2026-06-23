@@ -90,3 +90,33 @@ def test_parse_empty_responses():
     assert erp_api.parse_conversations({}) == []
     assert erp_api.parse_messages({}) == []
     assert erp_api.parse_order({})["orders"] == []
+
+
+def test_login_flow(monkeypatch):
+    import base64
+    captured = {}
+
+    class FakeOcr:
+        def classification(self, b):
+            return "ABCD"
+
+    class FakeResp:
+        def __init__(self, j): self._j = j
+        def json(self): return self._j
+
+    class FakeSession:
+        def get(self, url, timeout=None):
+            assert url.endswith("/aips/auth/vCode")
+            return FakeResp({"img": base64.b64encode(b"imgbytes").decode(), "uuid": "u-1"})
+
+        def post(self, url, json=None, timeout=None):
+            assert url.endswith("/aips/auth/login")
+            captured["body"] = json
+            return FakeResp({"token": "JWT-XYZ", "user": {"username": json["username"]}})
+
+    monkeypatch.setattr(erp_api.requests, "Session", lambda: FakeSession())
+    tok = erp_api.login("http://host:7071", "许丹", "pw", ocr=FakeOcr())
+    assert tok == "JWT-XYZ"
+    assert captured["body"]["uuid"] == "u-1"        # 验证码 uuid 带上了
+    assert captured["body"]["code"] == "ABCD"       # ddddocr 识别结果带上了
+    assert captured["body"]["username"] == "许丹"

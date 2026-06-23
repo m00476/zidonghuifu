@@ -10,6 +10,7 @@
 解析函数输出形状对齐 message_parser.parse_messages / order_reader.parse_order_panel,
 以便复用现有风控/意图/固定话术/订单选择逻辑。
 """
+import base64
 import json
 
 import requests
@@ -146,6 +147,38 @@ def parse_order(data) -> dict:
             result[k] = f.get(k)
         result["products"] = f["products"]
     return result
+
+
+# ---------------- 无头登录(拿 JWT token) ----------------
+
+def login(site_url: str, username: str, password: str, ocr=None,
+          max_retries: int = 3, timeout_s: int = 30) -> str:
+    """GET /aips/auth/vCode 拿验证码(img+uuid) -> ddddocr 识码 ->
+    POST /aips/auth/login 提交 -> 返回 JWT token。识码可能失败, 故重试。
+
+    ocr 传入 ddddocr.DdddOcr 实例可复用; 不传则自行创建。
+    """
+    site = site_url.rstrip("/")
+    if ocr is None:
+        import ddddocr
+        ocr = ddddocr.DdddOcr(show_ad=False)
+    sess = requests.Session()
+    last = None
+    for _ in range(max(1, max_retries)):
+        v = sess.get(f"{site}/aips/auth/vCode", timeout=timeout_s).json()
+        code = ocr.classification(base64.b64decode(v["img"]))
+        r = sess.post(f"{site}/aips/auth/login",
+                      json={"username": username, "password": password,
+                            "uuid": v["uuid"], "code": code}, timeout=timeout_s)
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        token = j.get("token") if isinstance(j, dict) else None
+        if token:
+            return token
+        last = j
+    raise RuntimeError(f"登录失败(验证码识别或凭证问题): {last}")
 
 
 # ---------------- HTTP 客户端 ----------------
