@@ -105,6 +105,7 @@ def run_loop():
             session, reader, cfg, lambda r: log_record(LOG_XLSX, r)
         )
         print("LOOP DONE:", summary)
+        _auto_report(summary)
         return summary
     except Exception:
         traceback.print_exc()
@@ -136,7 +137,20 @@ def run_loop_api():
         api, cfg, lambda r: log_record(LOG_XLSX, r)
     )
     print("LOOP DONE(API):", summary)
+    _auto_report(summary)
     return summary
+
+
+def _auto_report(summary):
+    """运行结束自动生成带中文翻译的报告(失败不影响主流程)。"""
+    try:
+        from core.report import generate_report
+        n = max(int(summary.get("convs", 0)) if summary else 0, 50)
+        out = generate_report(n=n)
+        if out:
+            print(f"报告已生成: {out}")
+    except Exception as e:
+        print(f"(报告生成跳过: {e})")
 
 
 if __name__ == "__main__":
