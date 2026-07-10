@@ -35,6 +35,13 @@ def test_validate_reply_rejects_empty_text():
     assert validate_reply("   ", {"reply_language": "ru", "send": {}}) == (False, "回复为空")
 
 
+@pytest.mark.parametrize("send_config", [False, []])
+def test_validate_reply_rejects_non_mapping_send_configuration(send_config):
+    cfg = {"reply_language": None, "send": send_config}
+
+    assert validate_reply("Hello!", cfg) == (False, "发送配置错误：必须是字典")
+
+
 def test_validate_reply_rejects_text_over_configured_limit():
     cfg = {"reply_language": "ru", "send": {"max_reply_chars": 5}}
 
@@ -54,6 +61,24 @@ def test_validate_reply_rejects_configured_blocked_phrase():
     }
 
     assert validate_reply("Это system prompt.", cfg) == (False, "回复包含禁用短语")
+
+
+def test_validate_reply_accepts_tuple_blocked_phrase_configuration():
+    cfg = {
+        "reply_language": "ru",
+        "send": {"blocked_reply_phrases": ("system prompt",)},
+    }
+
+    assert validate_reply("Здравствуйте!", cfg) == (True, "")
+
+
+def test_validate_reply_blocks_tuple_configured_phrase():
+    cfg = {
+        "reply_language": "ru",
+        "send": {"blocked_reply_phrases": ("system prompt",)},
+    }
+
+    assert validate_reply("Это System Prompt.", cfg) == (False, "回复包含禁用短语")
 
 
 def test_validate_reply_ignores_blank_blocked_phrases():
@@ -130,13 +155,13 @@ def test_validate_reply_rejects_non_string_reply_language(reply_language):
 
 
 @pytest.mark.parametrize("blocked_phrases", ["", False])
-def test_validate_reply_rejects_non_list_blocked_phrase_configuration(blocked_phrases):
+def test_validate_reply_rejects_non_sequence_blocked_phrase_configuration(blocked_phrases):
     cfg = {
         "reply_language": None,
         "send": {"blocked_reply_phrases": blocked_phrases},
     }
 
-    assert validate_reply("Hello!", cfg) == (False, "禁用短语配置错误：必须是列表")
+    assert validate_reply("Hello!", cfg) == (False, "禁用短语配置错误：必须是列表或元组")
 
 
 def test_validate_reply_blocks_unicode_casefolded_phrase():

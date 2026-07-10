@@ -17,7 +17,13 @@ def validate_reply(reply, cfg: dict, expected_language: str | None = None) -> tu
     if not isinstance(reply, str) or not reply.strip():
         return False, "回复为空"
 
-    send_cfg = cfg.get("send") or {}
+    send_cfg_raw = cfg.get("send", {})
+    if send_cfg_raw is None:
+        send_cfg = {}
+    elif not isinstance(send_cfg_raw, dict):
+        return False, "发送配置错误：必须是字典"
+    else:
+        send_cfg = send_cfg_raw
     if len(reply) > send_cfg.get("max_reply_chars", 1200):
         return False, "回复过长"
 
@@ -38,8 +44,8 @@ def validate_reply(reply, cfg: dict, expected_language: str | None = None) -> tu
     blocked_phrases_raw = send_cfg.get("blocked_reply_phrases")
     if blocked_phrases_raw is None:
         blocked_phrases = []
-    elif not isinstance(blocked_phrases_raw, list):
-        return False, "禁用短语配置错误：必须是列表"
+    elif not isinstance(blocked_phrases_raw, (list, tuple)):
+        return False, "禁用短语配置错误：必须是列表或元组"
     else:
         blocked_phrases = blocked_phrases_raw
     normalized_phrases = []
