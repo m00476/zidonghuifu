@@ -281,6 +281,23 @@ def _verify_sent_api(api, chat_id: str, shop: str, expected: str) -> bool:
     return bool(norm_exp) and norm_exp[:20] in norm_last
 
 
+def _iter_api_conversations(api, shop: str, find_type: str, page_size: int):
+    page = 1
+    while True:
+        try:
+            conversations = api.list_conversations(
+                shop, find_type, page=page, size=page_size
+            )
+        except Exception:
+            return
+        if not conversations:
+            return
+        yield from conversations
+        if len(conversations) < page_size:
+            return
+        page += 1
+
+
 def process_all_api(api, cfg: dict, log_fn) -> dict:
     """API 版多店铺循环: 登录后用 ErpApi 收发, 判断逻辑与 process_all 完全一致。
     会话用 chat_id 直接定位(根治"会话未找到"), 发送后用 message/list 确定性验证。"""
@@ -298,16 +315,14 @@ def process_all_api(api, cfg: dict, log_fn) -> dict:
     for shop in stores:
         for tab in tabs:
             find_type = _TAB_FIND_TYPE.get(tab, tab.lower())
-            try:
-                convs = api.list_conversations(shop, find_type, page=1, size=conv_page_size)
-            except Exception:
-                continue
-            for c in convs:
+            convs = iter(_iter_api_conversations(api, shop, find_type, conv_page_size))
+            while not (max_convs and conv_count >= max_convs):
+                c = next(convs, None)
+                if c is None:
+                    break
                 cid = c.get("chat_id")
                 if not cid or cid in processed:
                     continue
-                if max_convs and conv_count >= max_convs:
-                    break
                 processed.add(cid)
                 conv_count += 1
                 rec = _new_record(shop, cid)

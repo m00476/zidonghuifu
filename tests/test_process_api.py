@@ -87,3 +87,49 @@ def test_process_all_api_rejects_wrong_auto_detected_reply_language(monkeypatch)
     assert summary["sent"] == 0
     assert api.sent == []
     assert recs[0]["risk"] is True
+
+
+class MultiPageFakeApi(FakeApi):
+    def __init__(self):
+        super().__init__()
+        self.pages = []
+
+    def list_conversations(self, shop, find_type, page=1, size=50):
+        if shop != "Ozon-1" or find_type != "unread":
+            return []
+        self.pages.append(page)
+        return {
+            1: [{"chat_id": "c1"}, {"chat_id": "c2"}],
+            2: [{"chat_id": "c3"}],
+        }.get(page, [])
+
+
+def test_process_all_api_processes_all_conversation_pages():
+    cfg = copy.deepcopy(CFG)
+    cfg["send"]["auto_send"] = False
+    cfg["target"]["tabs"] = ["Unread"]
+    cfg["loop"]["conv_page_size"] = 2
+    api = MultiPageFakeApi()
+    recs = []
+
+    summary = store_navigator.process_all_api(api, cfg, recs.append)
+
+    assert api.pages == [1, 2]
+    assert summary["processed"] == 3
+    assert [rec["conversation_id"] for rec in recs] == ["c1", "c2", "c3"]
+
+
+def test_process_all_api_global_max_convs_stops_before_later_page():
+    cfg = copy.deepcopy(CFG)
+    cfg["send"]["auto_send"] = False
+    cfg["target"]["tabs"] = ["Unread"]
+    cfg["loop"]["conv_page_size"] = 2
+    cfg["loop"]["max_convs_per_run"] = 2
+    api = MultiPageFakeApi()
+    recs = []
+
+    summary = store_navigator.process_all_api(api, cfg, recs.append)
+
+    assert api.pages == [1]
+    assert summary["processed"] == 2
+    assert [rec["conversation_id"] for rec in recs] == ["c1", "c2"]
