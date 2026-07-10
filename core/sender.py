@@ -1,7 +1,30 @@
 import random
+import re
 import time
 
 from core.message_parser import parse_messages
+
+
+_CYRILLIC_RE = re.compile(r"[\u0400-\u052F]")
+
+
+def validate_reply(reply, cfg: dict) -> tuple[bool, str]:
+    """校验自动发送前的回复内容，返回 (是否可发送, 失败原因)。"""
+    if not isinstance(reply, str) or not reply.strip():
+        return False, "回复为空"
+
+    send_cfg = cfg.get("send") or {}
+    if len(reply) > send_cfg.get("max_reply_chars", 1200):
+        return False, "回复过长"
+
+    if str(cfg.get("reply_language") or "").lower() == "ru" and not _CYRILLIC_RE.search(reply):
+        return False, "回复语言不符合俄语要求"
+
+    lowered_reply = reply.casefold()
+    for phrase in send_cfg.get("blocked_reply_phrases") or []:
+        if isinstance(phrase, str) and phrase.casefold() in lowered_reply:
+            return False, "回复包含禁用短语"
+    return True, ""
 
 def should_auto_send(risk: bool, intent: str, cfg: dict) -> bool:
     return (

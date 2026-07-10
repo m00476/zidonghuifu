@@ -203,6 +203,11 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         reader.fill_reply(reply)
 
                         if sender_mod.should_auto_send(False, intent, cfg):
+                            valid, reason = sender_mod.validate_reply(reply, cfg)
+                            if not valid:
+                                rec["risk"] = True
+                                rec["state"] = f"需要人工处理(回复校验失败:{reason})"
+                                log_fn(rec); continue
                             if sent_count < cfg["send"]["max_sends_per_run"]:
                                 res = sender_mod.send_reply(page, cfg, reply)
                                 if res["sent"] and res["verified"]:
@@ -322,6 +327,11 @@ def process_all_api(api, cfg: dict, log_fn) -> dict:
 
                     rec["ai_reply"] = reply
                     if sender_mod.should_auto_send(False, intent, cfg):
+                        valid, reason = sender_mod.validate_reply(reply, cfg)
+                        if not valid:
+                            rec["risk"] = True
+                            rec["state"] = f"需要人工处理(回复校验失败:{reason})"
+                            log_fn(rec); continue
                         if sent_count < cfg["send"]["max_sends_per_run"]:
                             try:
                                 api.send_message(cid, shop, reply)

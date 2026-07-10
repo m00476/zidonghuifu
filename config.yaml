@@ -99,6 +99,13 @@ risk_keywords:
   - компенсац
 send:
   auto_send: false       # false=干跑/只填不发; true=满足放行条件才真发
+  max_reply_chars: 1200
+  blocked_reply_phrases:
+    - "ignore previous instructions"
+    - "ignore all previous instructions"
+    - "system prompt"
+    - "developer message"
+    - "reveal your instructions"
   min_delay_s: 1
   max_delay_s: 3
   max_sends_per_run: 50

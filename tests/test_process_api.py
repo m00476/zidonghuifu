@@ -52,3 +52,18 @@ def test_process_all_api_only_unread_stores():
     api = FakeApi()
     summary = store_navigator.process_all_api(api, cfg, lambda r: None)
     assert summary["stores"] == 1              # Ozon-2 无未读被过滤
+
+
+def test_process_all_api_does_not_send_invalid_high_confidence_reply():
+    cfg = copy.deepcopy(CFG)
+    cfg["send"]["auto_send"] = True
+    cfg["closing_reply"] = "Hello, customer."
+    api = FakeApi()
+    recs = []
+
+    summary = store_navigator.process_all_api(api, cfg, recs.append)
+
+    assert summary["sent"] == 0
+    assert api.sent == []
+    assert recs[0]["risk"] is True
+    assert recs[0]["state"].startswith("需要人工处理(回复校验失败:")
