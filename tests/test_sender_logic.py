@@ -82,3 +82,57 @@ def test_validate_reply_accepts_normal_russian_reply():
     cfg = {"reply_language": "ru", "send": {"max_reply_chars": 1200}}
 
     assert validate_reply("Здравствуйте! Спасибо за сообщение.", cfg) == (True, "")
+
+
+def test_validate_reply_normalizes_expected_language_whitespace():
+    cfg = {"reply_language": "", "send": {}}
+
+    assert validate_reply("Hello!", cfg, expected_language="ru ") == (
+        False,
+        "回复语言不符合俄语要求",
+    )
+
+
+def test_validate_reply_rejects_unsupported_expected_language():
+    cfg = {"reply_language": "", "send": {}}
+
+    assert validate_reply("Hello!", cfg, expected_language="fr") == (
+        False,
+        "回复语言配置不支持",
+    )
+
+
+def test_validate_reply_blocks_trimmed_configured_phrase():
+    cfg = {
+        "reply_language": "ru",
+        "send": {"blocked_reply_phrases": ["  system prompt  "]},
+    }
+
+    assert validate_reply("Это System Prompt.", cfg) == (False, "回复包含禁用短语")
+
+
+def test_validate_reply_rejects_non_string_blocked_phrase_configuration():
+    cfg = {
+        "reply_language": "ru",
+        "send": {"blocked_reply_phrases": ["system prompt", 42]},
+    }
+
+    assert validate_reply("Здравствуйте!", cfg) == (False, "禁用短语配置错误：包含非字符串项")
+
+
+def test_validate_reply_names_expected_english_language_in_mismatch_reason():
+    cfg = {"reply_language": "", "send": {}}
+
+    assert validate_reply("Здравствуйте!", cfg, expected_language="en") == (
+        False,
+        "回复语言不符合英语要求",
+    )
+
+
+def test_validate_reply_names_expected_chinese_language_in_mismatch_reason():
+    cfg = {"reply_language": "", "send": {}}
+
+    assert validate_reply("Здравствуйте!", cfg, expected_language="zh") == (
+        False,
+        "回复语言不符合中文要求",
+    )
