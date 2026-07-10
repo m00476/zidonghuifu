@@ -107,6 +107,7 @@ def test_package_excludes_entire_private_runtime_data_directory():
     text = (ROOT / "打包.ps1").read_text(encoding="utf-8")
 
     assert '"$src\\data"' in text
+    assert '"$src\\.worktrees"' in text
     assert '"logs.xlsx"' not in text
 
 
@@ -129,6 +130,7 @@ def test_package_validates_zip_entries_for_private_runtime_artifacts():
         "data/",
         "screenshots/",
         ".userdata/",
+        "\\.worktrees/",
         ".git/",
         "_recon/",
     ):

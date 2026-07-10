@@ -13,7 +13,7 @@ Write-Host "打包中 (排除缓存/密钥/运行数据)..." -ForegroundColor Cy
 
 # robocopy 复制, /XD 排除目录 /XF 排除文件; robocopy 退出码 <8 视为成功
 $null = robocopy $src $staging /E `
-    /XD "$src\.userdata" "$src\.git" "$src\data" "$src\screenshots" "$src\_recon" "$src\.venv" "$src\.pytest_cache" "$src\.claude" "$src\dist" "__pycache__" `
+    /XD "$src\.userdata" "$src\.git" "$src\.worktrees" "$src\data" "$src\screenshots" "$src\_recon" "$src\.venv" "$src\.pytest_cache" "$src\.claude" "$src\dist" "__pycache__" `
     /XF "*.pyc" ".env"
 if ($LASTEXITCODE -ge 8) { Write-Host "[X] 复制失败 (robocopy=$LASTEXITCODE)" -ForegroundColor Red; exit 1 }
 
@@ -38,6 +38,7 @@ $privateEntryPatterns = @(
     '(^|/)data/',
     '(^|/)screenshots/',
     '(^|/)\.userdata/',
+    '(^|/)\.worktrees/',
     '(^|/)\.git/',
     '(^|/)_recon/'
 )
