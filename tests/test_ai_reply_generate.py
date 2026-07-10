@@ -1,4 +1,5 @@
 import requests
+import pytest
 
 import core.ai_reply as ai
 
@@ -79,3 +80,33 @@ def test_generate_reply_retries_transient_deepseek_failure(monkeypatch):
 
     assert reply == "retry success"
     assert attempts["count"] == 2
+
+
+@pytest.mark.parametrize("payload", [
+    {},
+    {"choices": []},
+    {"choices": [{}]},
+    {"choices": [{"message": {"content": None}}]},
+])
+def test_generate_reply_sanitizes_malformed_deepseek_payload(monkeypatch, payload):
+    class FakeResp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return payload
+
+    monkeypatch.setattr(ai.requests, "post", lambda *args, **kwargs: FakeResp())
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-secret")
+    cfg = {
+        "base_url": "https://api.deepseek.com/chat/completions",
+        "model": "deepseek-chat",
+        "api_key_env": "DEEPSEEK_API_KEY",
+        "timeout_s": 30,
+    }
+
+    with pytest.raises(RuntimeError, match="DeepSeek") as exc_info:
+        ai.generate_reply("Where is it?", {"order_id": "X", "products": []}, "ru", "logistics", cfg)
+
+    assert "KeyError" not in str(exc_info.value)
+    assert "sk-secret" not in str(exc_info.value)

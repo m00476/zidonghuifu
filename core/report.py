@@ -22,7 +22,8 @@ _PAIRS = [("客户消息", "客户消息(中文)"), ("AI生成回复", "AI生成
 
 def generate_report(n: int = 50, do_translate: bool = True,
                     log_xlsx: str = LOG_XLSX, out_md: str = OUT_MD,
-                    start_row: int | None = None) -> dict:
+                    start_row: int | None = None,
+                    config_path: str = "config.yaml") -> dict:
     """Generate a report for the latest ``n`` rows or rows from ``start_row``."""
     result = {
         "path": None,
@@ -46,29 +47,36 @@ def generate_report(n: int = 50, do_translate: bool = True,
         return result
 
     if do_translate:
+        pending_cells = []
+        for row in range(first_row, ws.max_row + 1):
+            for src, dst in _PAIRS:
+                text = ws.cell(row=row, column=col[src]).value
+                existing = ws.cell(row=row, column=col[dst]).value
+                if text and not (existing and str(existing).strip()):
+                    pending_cells.append((row, dst, str(text)))
+
         try:
-            ds = load_config("config.yaml")["deepseek"]
+            ds = load_config(config_path)["deepseek"]
+        except Exception:
+            result["translation_failures"] = len(pending_cells)
+            if pending_cells:
+                result["errors"].append("translation setup failed")
+        else:
             cache = {}
-            for row in range(first_row, ws.max_row + 1):
-                for src, dst in _PAIRS:
-                    text = ws.cell(row=row, column=col[src]).value
-                    existing = ws.cell(row=row, column=col[dst]).value
-                    if not text or (existing and str(existing).strip()):
-                        continue
-                    text = str(text)
-                    if text not in cache:
-                        try:
-                            cache[text] = ai_reply.translate_text(text, ds)
-                        except Exception as exc:
-                            cache[text] = ""
-                            result["translation_failures"] += 1
-                            result["errors"].append(f"translation failed: {exc}")
-                    if cache[text]:
-                        ws.cell(row=row, column=col[dst], value=cache[text])
-                        result["translated"] += 1
+            for row, dst, text in pending_cells:
+                if text not in cache:
+                    try:
+                        cache[text] = ai_reply.translate_text(text, ds)
+                    except Exception:
+                        cache[text] = None
+                if cache[text]:
+                    ws.cell(row=row, column=col[dst], value=cache[text])
+                    result["translated"] += 1
+                else:
+                    result["translation_failures"] += 1
+                    if "translation failed" not in result["errors"]:
+                        result["errors"].append("translation failed")
             wb.save(path)
-        except Exception as exc:
-            result["errors"].append(f"translation setup failed: {exc}")
 
     def cell(r, name):
         return r[col[name] - 1]
@@ -93,8 +101,9 @@ def generate_report(n: int = 50, do_translate: bool = True,
         L.append("- [%s] %s | 客户: %s" % (str(cell(r, "状态"))[:30], cell(r, "店铺名"),
                                           str(cell(r, "客户消息"))[:40]))
 
-    os.makedirs(os.path.dirname(out_md) or ".", exist_ok=True)
-    io.open(out_md, "w", encoding="utf-8").write("\n".join(L))
-    result["path"] = str(out_md)
+    out_path = Path(out_md)
+    os.makedirs(out_path.parent or ".", exist_ok=True)
+    io.open(out_path, "w", encoding="utf-8").write("\n".join(L))
+    result["path"] = str(out_path)
     result["rows"] = len(rows)
     return result

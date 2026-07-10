@@ -87,3 +87,26 @@ def test_manual_report_script_reports_missing_log_without_not_found_message(monk
     output = capsys.readouterr().out
     assert "not found" not in output.lower()
     assert "rows=0" in output
+
+
+def test_generate_report_counts_each_untranslated_cell_and_sanitizes_errors(tmp_path, monkeypatch):
+    logs = tmp_path / "logs.xlsx"
+    report = tmp_path / "report.md"
+    _write_logs(logs, [
+        ["time", "shop", "id-1", "customer secret", None, "order", "sent", None,
+         "reply secret", None, False, "sent", True],
+        ["time", "shop", "id-2", "customer secret", None, "order", "sent", None,
+         "reply secret", None, False, "sent", True],
+    ])
+    monkeypatch.setattr("core.report.load_config", lambda path: {"deepseek": {}})
+
+    def fail_translation(text, cfg):
+        raise RuntimeError(f"response={text}; api_key=sk-secret")
+
+    monkeypatch.setattr("core.report.ai_reply.translate_text", fail_translation)
+
+    result = generate_report(log_xlsx=logs, out_md=report)
+
+    assert result["translated"] == 0
+    assert result["translation_failures"] == 4
+    assert result["errors"] == ["translation failed"]

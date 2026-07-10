@@ -162,6 +162,19 @@ _INTENT_GUIDE = {
 
 _LANG_NAME = {"ru": "俄语", "en": "英语", "zh": "中文"}
 
+
+def _response_content(response) -> str:
+    """Extract assistant content without exposing provider payloads on failure."""
+    try:
+        payload = response.json()
+        choices = payload["choices"]
+        content = choices[0]["message"]["content"]
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        raise RuntimeError("DeepSeek returned an invalid response.") from None
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("DeepSeek returned an invalid response.")
+    return content.strip()
+
 def build_prompt(customer_msg: str, order: dict, target_lang: str, intent: str) -> str:
     products = ", ".join(p.get("name", "") for p in order.get("products", []))
     guide = _INTENT_GUIDE.get(intent, _INTENT_GUIDE["other"])
@@ -210,7 +223,7 @@ def generate_reply(customer_msg: str, order: dict, target_lang: str,
                 timeout=deepseek_cfg.get("timeout_s", 30),
             )
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"].strip()
+            return _response_content(resp)
         except requests.RequestException as exc:
             last_error = exc
             if attempt < attempts - 1 and delay_s > 0:
@@ -242,7 +255,7 @@ def translate_text(text: str, deepseek_cfg: dict) -> str:
                 timeout=deepseek_cfg.get("timeout_s", 30),
             )
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"].strip()
+            return _response_content(resp)
         except requests.RequestException as exc:
             last_error = exc
             if attempt < attempts - 1 and delay_s > 0:
