@@ -67,6 +67,10 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     避免客户问新订单却回复了老订单的信息。
     """
     # 按客户消息中的订单号选出对应订单(多订单场景)；命中第几个订单也一并算出
+    hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
+    if hit:
+        return "risk", ",".join(matched)
+
     orders = order.get("orders") or []
     # 多订单且客户未提供订单号 → 依赖具体订单的问题需反问订单号
     multi_no_id = len(orders) >= 2 and not order_reader.extract_order_ids(text)
@@ -96,10 +100,6 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
         if multi_no_id:
             return "ask_order_id", cfg["ask_order_id_reply"]
         return "cancel_order", ai_reply.make_cancel_reply(order, cfg)
-
-    hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
-    if hit:
-        return "risk", ",".join(matched)
 
     if ai_reply.is_closing_message(text, cfg):
         return "closing", cfg["closing_reply"]
