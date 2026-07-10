@@ -107,8 +107,15 @@ try {
         & $basePython @basePythonArgs -m venv (Join-Path $PSScriptRoot ".venv")
         if ($LASTEXITCODE -ne 0) { throw "virtual environment creation failed" }
     }
-    & $venvPython --version
-    if ($LASTEXITCODE -ne 0) { throw "project virtual environment is not executable" }
+    $venvUsable = $true
+    try {
+        & $venvPython -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+    } catch {
+        $venvUsable = $false
+    }
+    if (!$venvUsable -or $LASTEXITCODE -ne 0) {
+        throw "project virtual environment must be Python 3.10+ and executable"
+    }
 
     Write-Host "[2/6] Installing Python dependencies..." -ForegroundColor Green
     & $venvPython -m pip install --upgrade pip

@@ -58,6 +58,19 @@ def test_setup_requires_python_310_before_selecting_candidate():
     assert lines.index(version_probe) < lines.index("$basePython = $candidatePath")
 
 
+def test_setup_validates_existing_project_virtual_environment_version_before_pip():
+    text = (ROOT / "setup.ps1").read_text(encoding="utf-8")
+    lines = [line.strip() for line in text.splitlines()]
+    venv_probe = '& $venvPython -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"'
+    venv_failure = 'throw "project virtual environment must be Python 3.10+ and executable"'
+    pip_install = "Write-Host \"[2/6] Installing Python dependencies...\" -ForegroundColor Green"
+
+    assert venv_probe in lines
+    assert venv_failure in lines
+    assert lines.index(venv_probe) < lines.index(venv_failure)
+    assert lines.index(venv_failure) < lines.index(pip_install)
+
+
 def test_run_scripts_require_project_virtual_environment():
     expected_command = '"%~dp0.venv\\Scripts\\python.exe" main.py'
     bare_python_prefixes = ("python ", "python.exe ", "py ", "py.exe ")
