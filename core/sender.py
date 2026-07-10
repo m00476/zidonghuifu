@@ -21,26 +21,36 @@ def validate_reply(reply, cfg: dict, expected_language: str | None = None) -> tu
     if len(reply) > send_cfg.get("max_reply_chars", 1200):
         return False, "回复过长"
 
-    expected = str(expected_language or "").strip().lower()
-    configured = str(cfg.get("reply_language") or "").strip().lower()
+    expected = str(expected_language or "").strip().casefold()
+    configured_raw = cfg.get("reply_language")
+    if configured_raw is None:
+        configured = ""
+    elif not isinstance(configured_raw, str):
+        return False, "回复语言配置错误：必须是字符串"
+    else:
+        configured = configured_raw.strip().casefold()
     language = expected or configured
     if language and language not in _LANGUAGE_PATTERNS:
         return False, "回复语言配置不支持"
     if language and not _LANGUAGE_PATTERNS[language].search(reply):
         return False, f"回复语言不符合{_LANGUAGE_NAMES[language]}要求"
 
-    blocked_phrases = send_cfg.get("blocked_reply_phrases") or []
-    if not isinstance(blocked_phrases, (list, tuple)):
+    blocked_phrases_raw = send_cfg.get("blocked_reply_phrases")
+    if blocked_phrases_raw is None:
+        blocked_phrases = []
+    elif not isinstance(blocked_phrases_raw, list):
         return False, "禁用短语配置错误：必须是列表"
+    else:
+        blocked_phrases = blocked_phrases_raw
     normalized_phrases = []
     for phrase in blocked_phrases:
         if not isinstance(phrase, str):
             return False, "禁用短语配置错误：包含非字符串项"
-        normalized_phrase = phrase.strip().lower()
+        normalized_phrase = phrase.strip().casefold()
         if normalized_phrase:
             normalized_phrases.append(normalized_phrase)
 
-    lowered_reply = reply.lower()
+    lowered_reply = reply.casefold()
     for phrase in normalized_phrases:
         if phrase in lowered_reply:
             return False, "回复包含禁用短语"

@@ -1,5 +1,7 @@
 import copy
 
+import pytest
+
 from core.config_loader import load_config
 from core.sender import should_auto_send, validate_reply
 
@@ -118,6 +120,32 @@ def test_validate_reply_rejects_non_string_blocked_phrase_configuration():
     }
 
     assert validate_reply("Здравствуйте!", cfg) == (False, "禁用短语配置错误：包含非字符串项")
+
+
+@pytest.mark.parametrize("reply_language", [0, False, []])
+def test_validate_reply_rejects_non_string_reply_language(reply_language):
+    cfg = {"reply_language": reply_language, "send": {}}
+
+    assert validate_reply("Hello!", cfg) == (False, "回复语言配置错误：必须是字符串")
+
+
+@pytest.mark.parametrize("blocked_phrases", ["", False])
+def test_validate_reply_rejects_non_list_blocked_phrase_configuration(blocked_phrases):
+    cfg = {
+        "reply_language": None,
+        "send": {"blocked_reply_phrases": blocked_phrases},
+    }
+
+    assert validate_reply("Hello!", cfg) == (False, "禁用短语配置错误：必须是列表")
+
+
+def test_validate_reply_blocks_unicode_casefolded_phrase():
+    cfg = {
+        "reply_language": None,
+        "send": {"blocked_reply_phrases": ["straße"]},
+    }
+
+    assert validate_reply("STRASSE", cfg) == (False, "回复包含禁用短语")
 
 
 def test_validate_reply_names_expected_english_language_in_mismatch_reason():
