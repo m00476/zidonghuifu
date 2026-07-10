@@ -23,11 +23,16 @@ def main():
         if a.isdigit():
             n = int(a)
     load_dotenv()
-    out = generate_report(n=n, do_translate=do_translate)
-    if out:
-        print(f"报告已生成: {out}")
-    else:
-        print("未找到 data/logs.xlsx, 先运行一次主程序。")
+    result = generate_report(n=n, do_translate=do_translate)
+    print(
+        "报告结果: "
+        f"path={result['path']}, "
+        f"rows={result['rows']}, "
+        f"translated={result['translated']}, "
+        f"translation_failures={result['translation_failures']}"
+    )
+    for error in result["errors"]:
+        print(f"报告错误: {error}")
 
 
 if __name__ == "__main__":

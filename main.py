@@ -114,16 +114,19 @@ def run_loop(cfg):
         session.screenshot("loop_exception")
     finally:
         try:
-            log_records(LOG_XLSX, records)
+            try:
+                log_records(LOG_XLSX, records)
+            except Exception as e:
+                print(f"ERROR: batch log flush failed: {e}")
+                raise
             _auto_report(summary, start_row)
-        except Exception as e:
-            print(f"(日志或报告生成跳过: {e})")
-        try:
-            if sys.stdin.isatty():
-                input("处理完成，回车关闭浏览器...")
-        except EOFError:
-            pass
-        session.close()
+        finally:
+            try:
+                if sys.stdin.isatty():
+                    input("处理完成，回车关闭浏览器...")
+            except EOFError:
+                pass
+            session.close()
 
 
 def run_loop_api(cfg):
@@ -149,9 +152,10 @@ def run_loop_api(cfg):
     finally:
         try:
             log_records(LOG_XLSX, records)
-            _auto_report(summary, start_row)
         except Exception as e:
-            print(f"(日志或报告生成跳过: {e})")
+            print(f"ERROR: batch log flush failed: {e}")
+            raise
+        _auto_report(summary, start_row)
 
 
 def _auto_report(summary, start_row):
@@ -159,8 +163,15 @@ def _auto_report(summary, start_row):
     try:
         from core.report import generate_report
         result = generate_report(start_row=start_row)
-        if result["path"]:
-            print(f"报告已生成: {result['path']}")
+        print(
+            "报告结果: "
+            f"path={result['path']}, "
+            f"rows={result['rows']}, "
+            f"translated={result['translated']}, "
+            f"translation_failures={result['translation_failures']}"
+        )
+        for error in result["errors"]:
+            print(f"报告错误: {error}")
     except Exception as e:
         print(f"(报告生成跳过: {e})")
 

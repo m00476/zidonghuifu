@@ -2,6 +2,7 @@ from openpyxl import Workbook
 
 from core.logger import HEADERS
 from core.report import generate_report
+from scripts import make_report
 
 
 def _write_logs(path, records):
@@ -48,3 +49,41 @@ def test_generate_report_without_log_returns_empty_result(tmp_path):
         "translation_failures": 0,
         "errors": [],
     }
+
+
+def test_manual_report_script_prints_structured_result(monkeypatch, capsys):
+    monkeypatch.setattr(make_report, "generate_report", lambda **kwargs: {
+        "path": "data/report.md",
+        "rows": 3,
+        "translated": 2,
+        "translation_failures": 1,
+        "errors": ["translation failed: timeout"],
+    })
+    monkeypatch.setattr(make_report.sys, "argv", ["make_report.py", "3", "--no-translate"])
+
+    make_report.main()
+
+    output = capsys.readouterr().out
+    assert "data/report.md" in output
+    assert "rows=3" in output
+    assert "translated=2" in output
+    assert "translation_failures=1" in output
+    assert "translation failed: timeout" in output
+    assert "{'path'" not in output
+
+
+def test_manual_report_script_reports_missing_log_without_not_found_message(monkeypatch, capsys):
+    monkeypatch.setattr(make_report, "generate_report", lambda **kwargs: {
+        "path": None,
+        "rows": 0,
+        "translated": 0,
+        "translation_failures": 0,
+        "errors": [],
+    })
+    monkeypatch.setattr(make_report.sys, "argv", ["make_report.py"])
+
+    make_report.main()
+
+    output = capsys.readouterr().out
+    assert "not found" not in output.lower()
+    assert "rows=0" in output
