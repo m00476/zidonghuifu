@@ -63,7 +63,7 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     返回 (intent, reply_text)；高风险时返回 ("risk", matched_keywords_str)。
     reader 不为 None 时，对物流类意图自动点开追踪链接补充轨迹信息。
 
-    多订单时：先按客户消息里的订单号选出对应订单，后续所有判断/回复都基于该订单，
+    高风险先筛查，无需查询订单；非高风险多订单时按客户消息里的订单号选出对应订单，后续所有判断/回复都基于该订单，
     避免客户问新订单却回复了老订单的信息。
     """
     # 按客户消息中的订单号选出对应订单(多订单场景)；命中第几个订单也一并算出
