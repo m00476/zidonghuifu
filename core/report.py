@@ -21,11 +21,20 @@ _PAIRS = [("客户消息", "客户消息(中文)"), ("AI生成回复", "AI生成
 
 
 def generate_report(n: int = 50, do_translate: bool = True,
-                    log_xlsx: str = LOG_XLSX, out_md: str = OUT_MD) -> str | None:
-    """生成报告, 返回输出路径; 无日志时返回 None。"""
+                    log_xlsx: str = LOG_XLSX, out_md: str = OUT_MD,
+                    start_row: int | None = None,
+                    config_path: str = "config.yaml") -> dict:
+    """Generate a report for the latest ``n`` rows or rows from ``start_row``."""
+    result = {
+        "path": None,
+        "rows": 0,
+        "translated": 0,
+        "translation_failures": 0,
+        "errors": [],
+    }
     path = Path(log_xlsx)
     if not path.exists():
-        return None
+        return result
     wb = load_workbook(path)
     ws = wb.active
     _migrate_header(ws)
@@ -33,29 +42,41 @@ def generate_report(n: int = 50, do_translate: bool = True,
     col = {name: header.index(name) + 1 for name in
            ["店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号", "订单状态",
             "AI生成回复", "AI生成回复(中文)", "状态", "是否已发送"]}
-    first_row = max(2, ws.max_row - n + 1)
+    first_row = max(2, start_row) if start_row is not None else max(2, ws.max_row - n + 1)
+    if first_row > ws.max_row:
+        return result
 
     if do_translate:
+        pending_cells = []
+        for row in range(first_row, ws.max_row + 1):
+            for src, dst in _PAIRS:
+                text = ws.cell(row=row, column=col[src]).value
+                existing = ws.cell(row=row, column=col[dst]).value
+                if text and not (existing and str(existing).strip()):
+                    pending_cells.append((row, dst, str(text)))
+
         try:
-            ds = load_config("config.yaml")["deepseek"]
-            cache = {}
-            for row in range(first_row, ws.max_row + 1):
-                for src, dst in _PAIRS:
-                    text = ws.cell(row=row, column=col[src]).value
-                    existing = ws.cell(row=row, column=col[dst]).value
-                    if not text or (existing and str(existing).strip()):
-                        continue
-                    text = str(text)
-                    if text not in cache:
-                        try:
-                            cache[text] = ai_reply.translate_text(text, ds)
-                        except Exception:
-                            cache[text] = ""
-                    if cache[text]:
-                        ws.cell(row=row, column=col[dst], value=cache[text])
-            wb.save(path)
+            ds = load_config(config_path)["deepseek"]
         except Exception:
-            pass   # 翻译整体失败不影响出报告
+            result["translation_failures"] = len(pending_cells)
+            if pending_cells:
+                result["errors"].append("translation setup failed")
+        else:
+            cache = {}
+            for row, dst, text in pending_cells:
+                if text not in cache:
+                    try:
+                        cache[text] = ai_reply.translate_text(text, ds)
+                    except Exception:
+                        cache[text] = None
+                if cache[text]:
+                    ws.cell(row=row, column=col[dst], value=cache[text])
+                    result["translated"] += 1
+                else:
+                    result["translation_failures"] += 1
+                    if "translation failed" not in result["errors"]:
+                        result["errors"].append("translation failed")
+            wb.save(path)
 
     def cell(r, name):
         return r[col[name] - 1]
@@ -80,6 +101,9 @@ def generate_report(n: int = 50, do_translate: bool = True,
         L.append("- [%s] %s | 客户: %s" % (str(cell(r, "状态"))[:30], cell(r, "店铺名"),
                                           str(cell(r, "客户消息"))[:40]))
 
-    os.makedirs(os.path.dirname(out_md) or ".", exist_ok=True)
-    io.open(out_md, "w", encoding="utf-8").write("\n".join(L))
-    return out_md
+    out_path = Path(out_md)
+    os.makedirs(out_path.parent or ".", exist_ok=True)
+    io.open(out_path, "w", encoding="utf-8").write("\n".join(L))
+    result["path"] = str(out_path)
+    result["rows"] = len(rows)
+    return result

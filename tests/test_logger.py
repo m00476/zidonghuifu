@@ -1,5 +1,5 @@
 from pathlib import Path
-from core.logger import log_record, HEADERS
+from core.logger import HEADERS, log_last_row, log_record, log_records
 from openpyxl import load_workbook
 
 def test_log_creates_file_with_headers_and_row(tmp_path):
@@ -25,6 +25,21 @@ def test_log_appends_second_row(tmp_path):
     log_record(str(xlsx), rec)
     wb = load_workbook(xlsx)
     assert wb.active.max_row == 3
+
+
+def test_log_records_appends_all_records_in_one_batch(tmp_path):
+    xlsx = tmp_path / "logs.xlsx"
+    records = [
+        {"time": "t1", "shop": "shop-1", "conversation_id": "c1"},
+        {"time": "t2", "shop": "shop-2", "conversation_id": "c2"},
+    ]
+
+    log_records(xlsx, records)
+
+    ws = load_workbook(xlsx).active
+    assert ws.max_row == 3
+    assert [ws.cell(row=row, column=2).value for row in (2, 3)] == ["shop-1", "shop-2"]
+    assert log_last_row(xlsx) == 3
 
 
 def test_log_includes_translation_columns(tmp_path):

@@ -58,15 +58,25 @@ def _new_record(shop, conversation_id=None):
 _LOGISTICS_INTENTS = {"logistics", "not_received"}
 
 
-def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[str, str]:
+def _determine_reply(text: str, order: dict, cfg: dict, reader=None,
+                     return_expected_language: bool = False):
     """根据消息内容和订单数据决定意图和回复文本。
     返回 (intent, reply_text)；高风险时返回 ("risk", matched_keywords_str)。
     reader 不为 None 时，对物流类意图自动点开追踪链接补充轨迹信息。
 
-    多订单时：先按客户消息里的订单号选出对应订单，后续所有判断/回复都基于该订单，
+    高风险先筛查，无需查询订单；非高风险多订单时按客户消息里的订单号选出对应订单，后续所有判断/回复都基于该订单，
     避免客户问新订单却回复了老订单的信息。
     """
     # 按客户消息中的订单号选出对应订单(多订单场景)；命中第几个订单也一并算出
+    def result(intent: str, reply: str, expected_language: str | None = None):
+        if return_expected_language:
+            return intent, reply, expected_language
+        return intent, reply
+
+    hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
+    if hit:
+        return result("risk", ",".join(matched))
+
     orders = order.get("orders") or []
     # 多订单且客户未提供订单号 → 依赖具体订单的问题需反问订单号
     multi_no_id = len(orders) >= 2 and not order_reader.extract_order_ids(text)
@@ -79,50 +89,46 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
                 break
 
     if ai_reply.is_product_skip(text, cfg):
-        return "skip", ""
+        return result("skip", "")
 
     # 以下几类与具体订单无关(通用回复)，多订单也无需反问
     if ai_reply.is_change_address_request(text, cfg):
-        return "change_address", cfg["change_address_reply"]
+        return result("change_address", cfg["change_address_reply"])
 
     if ai_reply.is_extend_pickup_request(text, cfg):
-        return "extend_pickup", cfg["extend_pickup_reply"]
+        return result("extend_pickup", cfg["extend_pickup_reply"])
 
     if ai_reply.is_wrong_product_complaint(text, cfg):
-        return "wrong_product", ai_reply.make_wrong_product_reply(cfg)
+        return result("wrong_product", ai_reply.make_wrong_product_reply(cfg))
 
     # 取消订单依赖订单状态(已发货/未发货)：多订单未指明则先问订单号
     if ai_reply.is_cancel_request(text, cfg):
         if multi_no_id:
-            return "ask_order_id", cfg["ask_order_id_reply"]
-        return "cancel_order", ai_reply.make_cancel_reply(order, cfg)
-
-    hit, matched = risk_mod.detect_risk(text, cfg["risk_keywords"])
-    if hit:
-        return "risk", ",".join(matched)
+            return result("ask_order_id", cfg["ask_order_id_reply"])
+        return result("cancel_order", ai_reply.make_cancel_reply(order, cfg))
 
     if ai_reply.is_closing_message(text, cfg):
-        return "closing", cfg["closing_reply"]
+        return result("closing", cfg["closing_reply"])
 
     # 商品咨询用对应订单的商品名：多订单未指明则先问订单号
     if ai_reply.is_product_inquiry(text, cfg):
         if multi_no_id:
-            return "ask_order_id", cfg["ask_order_id_reply"]
+            return result("ask_order_id", cfg["ask_order_id_reply"])
         product_reply = ai_reply.make_product_reply(order)
         if product_reply:
-            return "product_inquiry", product_reply
+            return result("product_inquiry", product_reply)
 
     lang = ai_reply.pick_reply_language(text, cfg)
     intent = ai_reply.classify_intent(text)
 
     # 催促/问何时到达：固定时效安抚话术(不查轨迹、不调DeepSeek), 内容通用无需指明订单
     if intent == "urging":
-        return "urging", cfg["urging_reply"]
+        return result("urging", cfg["urging_reply"])
 
     # 物流类意图依赖具体订单：多订单未指明则先问订单号
     if intent in _LOGISTICS_INTENTS:
         if multi_no_id:
-            return "ask_order_id", cfg["ask_order_id_reply"]
+            return result("ask_order_id", cfg["ask_order_id_reply"])
         # 点开对应订单的追踪链接补充实时轨迹
         if reader is not None:
             tracking = reader.read_logistics_detail(order_index)
@@ -132,8 +138,8 @@ def _determine_reply(text: str, order: dict, cfg: dict, reader=None) -> tuple[st
     try:
         reply = ai_reply.generate_reply(text, order, lang, intent, cfg["deepseek"])
     except RuntimeError as exc:
-        return "ai_error", str(exc)
-    return intent, reply
+        return result("ai_error", str(exc))
+    return result(intent, reply, lang)
 
 
 def process_all(session, reader, cfg, log_fn) -> dict:
@@ -183,7 +189,9 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                         rec["status"] = order.get("status")
                         rec["logistics"] = order.get("logistics")
 
-                        intent, reply = _determine_reply(text, order, cfg, reader)
+                        intent, reply, expected_language = _determine_reply(
+                            text, order, cfg, reader, return_expected_language=True
+                        )
 
                         if intent == "skip":
                             rec["state"] = "跳过:产品规格咨询"
@@ -200,9 +208,16 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                             session.screenshot("ai_error_manual"); log_fn(rec); continue
 
                         rec["ai_reply"] = reply
+                        auto_send = sender_mod.should_auto_send(False, intent, cfg)
+                        if auto_send:
+                            valid, reason = sender_mod.validate_reply(reply, cfg, expected_language)
+                            if not valid:
+                                rec["risk"] = True
+                                rec["state"] = f"需要人工处理(回复校验失败:{reason})"
+                                log_fn(rec); continue
                         reader.fill_reply(reply)
 
-                        if sender_mod.should_auto_send(False, intent, cfg):
+                        if auto_send:
                             if sent_count < cfg["send"]["max_sends_per_run"]:
                                 res = sender_mod.send_reply(page, cfg, reply)
                                 if res["sent"] and res["verified"]:
@@ -266,6 +281,26 @@ def _verify_sent_api(api, chat_id: str, shop: str, expected: str) -> bool:
     return bool(norm_exp) and norm_exp[:20] in norm_last
 
 
+def _iter_api_conversations(api, shop: str, find_type: str, page_size: int,
+                            tab_label: str | None = None):
+    page = 1
+    while True:
+        try:
+            conversations = api.list_conversations(
+                shop, find_type, page=page, size=page_size
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"API 会话分页失败：店铺 {shop}，标签 {tab_label or find_type}，第 {page} 页：{exc}"
+            ) from exc
+        if not conversations:
+            return
+        yield from conversations
+        if len(conversations) < page_size:
+            return
+        page += 1
+
+
 def process_all_api(api, cfg: dict, log_fn) -> dict:
     """API 版多店铺循环: 登录后用 ErpApi 收发, 判断逻辑与 process_all 完全一致。
     会话用 chat_id 直接定位(根治"会话未找到"), 发送后用 message/list 确定性验证。"""
@@ -283,16 +318,16 @@ def process_all_api(api, cfg: dict, log_fn) -> dict:
     for shop in stores:
         for tab in tabs:
             find_type = _TAB_FIND_TYPE.get(tab, tab.lower())
-            try:
-                convs = api.list_conversations(shop, find_type, page=1, size=conv_page_size)
-            except Exception:
-                continue
-            for c in convs:
+            convs = iter(_iter_api_conversations(
+                api, shop, find_type, conv_page_size, tab_label=tab
+            ))
+            while not (max_convs and conv_count >= max_convs):
+                c = next(convs, None)
+                if c is None:
+                    break
                 cid = c.get("chat_id")
                 if not cid or cid in processed:
                     continue
-                if max_convs and conv_count >= max_convs:
-                    break
                 processed.add(cid)
                 conv_count += 1
                 rec = _new_record(shop, cid)
@@ -309,7 +344,9 @@ def process_all_api(api, cfg: dict, log_fn) -> dict:
                     rec["status"] = order.get("status")
                     rec["logistics"] = order.get("logistics")
 
-                    intent, reply = _determine_reply(text, order, cfg, reader=None)
+                    intent, reply, expected_language = _determine_reply(
+                        text, order, cfg, reader=None, return_expected_language=True
+                    )
 
                     if intent == "skip":
                         rec["state"] = "跳过:产品规格咨询"; log_fn(rec); continue
@@ -322,6 +359,11 @@ def process_all_api(api, cfg: dict, log_fn) -> dict:
 
                     rec["ai_reply"] = reply
                     if sender_mod.should_auto_send(False, intent, cfg):
+                        valid, reason = sender_mod.validate_reply(reply, cfg, expected_language)
+                        if not valid:
+                            rec["risk"] = True
+                            rec["state"] = f"需要人工处理(回复校验失败:{reason})"
+                            log_fn(rec); continue
                         if sent_count < cfg["send"]["max_sends_per_run"]:
                             try:
                                 api.send_message(cid, shop, reply)

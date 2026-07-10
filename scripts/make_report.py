@@ -12,7 +12,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 from core.report import generate_report
 
 
@@ -22,12 +23,23 @@ def main():
     for a in sys.argv[1:]:
         if a.isdigit():
             n = int(a)
-    load_dotenv()
-    out = generate_report(n=n, do_translate=do_translate)
-    if out:
-        print(f"报告已生成: {out}")
-    else:
-        print("未找到 data/logs.xlsx, 先运行一次主程序。")
+    load_dotenv(ROOT / ".env")
+    result = generate_report(
+        n=n,
+        do_translate=do_translate,
+        log_xlsx=ROOT / "data" / "logs.xlsx",
+        out_md=ROOT / "data" / "发送报告.md",
+        config_path=ROOT / "config.yaml",
+    )
+    print(
+        "报告结果: "
+        f"path={result['path']}, "
+        f"rows={result['rows']}, "
+        f"translated={result['translated']}, "
+        f"translation_failures={result['translation_failures']}"
+    )
+    for error in result["errors"]:
+        print(f"报告错误: {error}")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from openpyxl import load_workbook
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 from core.config_loader import load_config
 from core import ai_reply
 from core.logger import _migrate_header
@@ -23,11 +24,11 @@ PAIRS = [("客户消息", "客户消息(中文)"), ("AI生成回复", "AI生成�
 
 
 def main():
-    load_dotenv()
-    cfg = load_config("config.yaml")
+    load_dotenv(ROOT / ".env")
+    cfg = load_config(ROOT / "config.yaml")
     ds = cfg["deepseek"]
 
-    path = Path(LOG_XLSX)
+    path = ROOT / LOG_XLSX
     if not path.exists():
         print(f"未找到 {LOG_XLSX}"); return
     wb = load_workbook(path)
@@ -53,6 +54,8 @@ def main():
     cache: dict[str, str] = {}
     filled = 0
     calls = 0
+    failures = 0
+    errors: set[str] = set()
     for row in range(start_row, ws.max_row + 1):
         for src, dst in PAIRS:
             text = ws.cell(row=row, column=col[src]).value
@@ -64,16 +67,20 @@ def main():
                 try:
                     cache[text] = ai_reply.translate_text(text, ds)
                     calls += 1
-                except Exception as e:
-                    print(f"第{row}行翻译失败: {e}")
+                except Exception:
                     cache[text] = ""
             if cache[text]:
                 ws.cell(row=row, column=col[dst], value=cache[text])
                 filled += 1
+            else:
+                failures += 1
+                errors.add("translation failed")
         if row % 20 == 0:
             wb.save(path)   # 周期性保存, 防中断丢失
     wb.save(path)
-    print(f"完成: 填充 {filled} 个译文, 实际调用翻译 {calls} 次(缓存命中省下其余)。")
+    print(f"完成: 填充 {filled} 个译文, 实际调用翻译 {calls} 次, 翻译失败 {failures} 个。")
+    for error in sorted(errors):
+        print(f"翻译错误: {error}")
 
 
 if __name__ == "__main__":

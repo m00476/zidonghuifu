@@ -99,6 +99,13 @@ risk_keywords:
   - компенсац
 send:
   auto_send: false       # false=干跑/只填不发; true=满足放行条件才真发
+  max_reply_chars: 1200
+  blocked_reply_phrases:
+    - "ignore previous instructions"
+    - "ignore all previous instructions"
+    - "system prompt"
+    - "developer message"
+    - "reveal your instructions"
   min_delay_s: 1
   max_delay_s: 3
   max_sends_per_run: 50
@@ -107,6 +114,7 @@ send:
 loop:
   only_red_dot_stores: true   # true=用shoplist接口unread字段筛未读店铺(主方案); false=全店遍历(兜底)
   shop_page_size: 300         # 路由拦截把shoplist请求size改写为此值, 渲染全部店铺
+  conv_page_size: 50          # 每页拉取的会话数; 未配置时 API 循环也默认使用 50
   max_stores_per_run: 20      # 单轮最多处理店铺数(按未读降序取前N)
   max_convs_per_run: 100      # 单轮最多处理会话总数(跨店累计)
 high_confidence_intents:
@@ -121,7 +129,6 @@ high_confidence_intents:
   - change_address
   - extend_pickup
   - ask_order_id
-  - other       # 除高风险外全部自动发送
 
 closing_reply: "Спасибо, и желаю вам счастливой жизни. Это автоматический ответ; отвечать не нужно. Спасибо."
 closing_max_len: 12

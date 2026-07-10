@@ -1,9 +1,9 @@
 playwright==1.59.0
-ddddocr
-beautifulsoup4
-lxml
-openpyxl
-PyYAML
-requests
-python-dotenv
-pytest
+ddddocr==1.6.1
+beautifulsoup4==4.15.0
+lxml==6.1.1
+openpyxl==3.1.5
+PyYAML==6.0.3
+requests==2.34.2
+python-dotenv==1.2.2
+pytest==9.1.1

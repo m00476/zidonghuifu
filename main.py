@@ -1,13 +1,17 @@
 import sys
 import time
 import traceback
+from pathlib import Path
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 from core.config_loader import load_config
+from core.run_lock import RunLock
 from core.browser import BrowserSession
 from core.message_reader import MessageReader
-from core.logger import log_record
+from core.logger import log_last_row, log_record, log_records
 from core import store_navigator
+from core import sender as sender_mod
 
 LOG_XLSX = "data/logs.xlsx"
 
@@ -90,9 +94,11 @@ def _finish(record):
     return record
 
 
-def run_loop():
+def run_loop(cfg):
     load_dotenv()
-    cfg = load_config("config.yaml")
+    records = []
+    start_row = log_last_row(LOG_XLSX) + 1
+    summary = None
     session = BrowserSession(cfg).start()
     try:
         if not session.login():
@@ -101,25 +107,30 @@ def run_loop():
             return
         session.open_console()
         reader = MessageReader(session.page, cfg)
-        summary = store_navigator.process_all(
-            session, reader, cfg, lambda r: log_record(LOG_XLSX, r)
-        )
+        summary = store_navigator.process_all(session, reader, cfg, records.append)
         print("LOOP DONE:", summary)
-        _auto_report(summary)
         return summary
     except Exception:
         traceback.print_exc()
         session.screenshot("loop_exception")
     finally:
         try:
-            if sys.stdin.isatty():
-                input("处理完成，回车关闭浏览器...")
-        except EOFError:
-            pass
-        session.close()
+            try:
+                log_records(LOG_XLSX, records)
+            except Exception as e:
+                print(f"ERROR: batch log flush failed: {e}")
+                raise
+            _auto_report(summary, start_row)
+        finally:
+            try:
+                if sys.stdin.isatty():
+                    input("处理完成，回车关闭浏览器...")
+            except EOFError:
+                pass
+            session.close()
 
 
-def run_loop_api():
+def run_loop_api(cfg):
     """API 版多店铺循环(脱离浏览器): 无头登录拿 token -> ErpApi 收发。
     判断逻辑与 run_loop 完全一致, 但不爬 DOM、不点按钮。"""
     from urllib.parse import urlparse
@@ -127,35 +138,73 @@ def run_loop_api():
     from core.config_loader import resolve_account_credentials
 
     load_dotenv()
-    cfg = load_config("config.yaml")
+    records = []
+    start_row = log_last_row(LOG_XLSX) + 1
+    summary = None
     user, pw = resolve_account_credentials(cfg)
     p = urlparse(cfg["site"]["login_url"])
     site = f"{p.scheme}://{p.netloc}"
     token = erp_api.login(site, user, pw)
     api = erp_api.ErpApi(f"{site}/shopeeApi/ozon", token, user)
-    summary = store_navigator.process_all_api(
-        api, cfg, lambda r: log_record(LOG_XLSX, r)
-    )
-    print("LOOP DONE(API):", summary)
-    _auto_report(summary)
-    return summary
+    try:
+        summary = store_navigator.process_all_api(api, cfg, records.append)
+        print("LOOP DONE(API):", summary)
+        return summary
+    finally:
+        try:
+            log_records(LOG_XLSX, records)
+        except Exception as e:
+            print(f"ERROR: batch log flush failed: {e}")
+            raise
+        _auto_report(summary, start_row)
 
 
-def _auto_report(summary):
+def _auto_report(summary, start_row):
     """运行结束自动生成带中文翻译的报告(失败不影响主流程)。"""
     try:
         from core.report import generate_report
-        n = max(int(summary.get("convs", 0)) if summary else 0, 50)
-        out = generate_report(n=n)
-        if out:
-            print(f"报告已生成: {out}")
+        result = generate_report(start_row=start_row)
+        print(
+            "报告结果: "
+            f"path={result['path']}, "
+            f"rows={result['rows']}, "
+            f"translated={result['translated']}, "
+            f"translation_failures={result['translation_failures']}"
+        )
+        for error in result["errors"]:
+            print(f"报告错误: {error}")
     except Exception as e:
         print(f"(报告生成跳过: {e})")
 
 
+def select_run_mode(argv, cfg):
+    auto_send = sender_mod.require_auto_send_bool(cfg)
+    has_api = "--api" in argv
+    has_browser = "--browser" in argv
+    if has_api and has_browser:
+        raise RuntimeError("不能同时指定 --api 和 --browser。")
+    if has_api:
+        return "api"
+    if has_browser:
+        return "browser"
+    return "api" if auto_send else "browser"
+
+
+def _warn_for_http_url(cfg):
+    login_url = cfg.get("site", {}).get("login_url", "")
+    if urlparse(login_url).scheme.lower() == "http":
+        print("警告：ERP 使用 HTTP 连接，请仅在受信任网络或 VPN 中运行。")
+
+
+def main(argv=None):
+    cfg = load_config("config.yaml")
+    mode = select_run_mode(sys.argv[1:] if argv is None else argv, cfg)
+    _warn_for_http_url(cfg)
+    with RunLock(Path("data") / ".run.lock"):
+        if mode == "api":
+            return run_loop_api(cfg)
+        return run_loop(cfg)
+
+
 if __name__ == "__main__":
-    import sys as _sys
-    if "--api" in _sys.argv:
-        run_loop_api()
-    else:
-        run_loop()
+    main()

@@ -69,23 +69,62 @@ Write-Host "==================================================" -ForegroundColor
 
 try {
     Write-Host "[1/6] Checking Python..." -ForegroundColor Green
-    $py = Get-Command python -ErrorAction SilentlyContinue
-    if (-not $py) {
-        Write-Host "[X] Python was not found." -ForegroundColor Red
-        Write-Host "    Install Python 3.10+ first. Python 3.12 is recommended."
-        Write-Host "    During installation, check: Add python.exe to PATH."
+    $pythonCandidates = @()
+    $pythonCommands = @(Get-Command python.exe -CommandType Application -All -ErrorAction SilentlyContinue)
+    foreach ($command in $pythonCommands) {
+        $pythonCandidates += [PSCustomObject]@{ Path = $command.Source; Args = @() }
+    }
+    $pyCommands = @(Get-Command py.exe -CommandType Application -All -ErrorAction SilentlyContinue)
+    foreach ($command in $pyCommands) {
+        $pythonCandidates += [PSCustomObject]@{ Path = $command.Source; Args = @("-3") }
+    }
+
+    $basePython = $null
+    $basePythonArgs = @()
+    foreach ($candidate in $pythonCandidates) {
+        $candidatePath = $candidate.Path
+        $candidateArgs = @($candidate.Args)
+        try {
+            & $candidatePath @candidateArgs -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+            if ($LASTEXITCODE -eq 0) {
+                $basePython = $candidatePath
+                $basePythonArgs = $candidateArgs
+                break
+            }
+        } catch {
+            continue
+        }
+    }
+    if (-not $basePython) {
+        Write-Host "[错误] 未找到可用的 Python 3.10 或更高版本。" -ForegroundColor Red
+        Write-Host "    请安装 Python 3.10+（推荐 Python 3.12），并勾选 Add python.exe to PATH。"
         Pause-And-Exit 1
     }
-    python --version
+
+    $venvPython = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+    if (!(Test-Path $venvPython -PathType Leaf)) {
+        Write-Host "    Creating project virtual environment..."
+        & $basePython @basePythonArgs -m venv (Join-Path $PSScriptRoot ".venv")
+        if ($LASTEXITCODE -ne 0) { throw "virtual environment creation failed" }
+    }
+    $venvUsable = $true
+    try {
+        & $venvPython -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+    } catch {
+        $venvUsable = $false
+    }
+    if (!$venvUsable -or $LASTEXITCODE -ne 0) {
+        throw "project virtual environment must be Python 3.10+ and executable"
+    }
 
     Write-Host "[2/6] Installing Python dependencies..." -ForegroundColor Green
-    python -m pip install --upgrade pip
+    & $venvPython -m pip install --upgrade pip
     if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed" }
-    python -m pip install -r requirements.txt
+    & $venvPython -m pip install -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw "dependency install failed" }
 
     Write-Host "[3/6] Installing Playwright Chromium..." -ForegroundColor Green
-    python -m playwright install chromium
+    & $venvPython -m playwright install chromium
     if ($LASTEXITCODE -ne 0) { throw "Chromium install failed. Check network and retry." }
 
     Write-Host "[4/6] Configuring .env..." -ForegroundColor Green
@@ -104,7 +143,7 @@ try {
 
     Write-Host "[6/6] Self-check..." -ForegroundColor Green
     $importCheck = "import ddddocr, playwright, openpyxl, yaml, requests, bs4; print('    dependency import OK')"
-    python -c $importCheck
+    & $venvPython -c $importCheck
     if ($LASTEXITCODE -ne 0) { throw "dependency import failed" }
     $conn = Test-NetConnection -ComputerName 180.167.156.35 -Port 7071 -WarningAction SilentlyContinue
     if ($conn.TcpTestSucceeded) {

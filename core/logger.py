@@ -27,7 +27,10 @@ def _migrate_header(ws) -> None:
             ws.cell(row=1, column=ai + 1, value="AI生成回复(中文)")
 
 
-def log_record(xlsx_path: str, record: dict) -> None:
+def log_records(xlsx_path: str | Path, records) -> None:
+    records = list(records)
+    if not records:
+        return
     path = Path(xlsx_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
@@ -39,5 +42,23 @@ def log_record(xlsx_path: str, record: dict) -> None:
         ws = wb.active
         ws.title = "logs"
         ws.append(HEADERS)
-    ws.append([record.get(k) for k in _FIELD_ORDER])
+    for record in records:
+        ws.append([record.get(k) for k in _FIELD_ORDER])
     wb.save(path)
+
+
+def log_record(xlsx_path: str | Path, record: dict) -> None:
+    """Append one record, retained for existing callers."""
+    log_records(xlsx_path, [record])
+
+
+def log_last_row(xlsx_path: str | Path) -> int:
+    """Return the last occupied worksheet row, or the header row if no log exists."""
+    path = Path(xlsx_path)
+    if not path.exists():
+        return 1
+    wb = load_workbook(path, read_only=True)
+    try:
+        return wb.active.max_row
+    finally:
+        wb.close()
