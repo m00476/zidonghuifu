@@ -18,5 +18,6 @@ venv/
 .claude/
 .pytest_cache/
 dist/
+.worktrees/
 _recon/analyze_run.py
 _recon/check_sent.py
