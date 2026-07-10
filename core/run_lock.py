@@ -4,6 +4,10 @@ from pathlib import Path
 from uuid import uuid4
 
 
+def _after_stale_lock_claimed(path: Path, claim: Path) -> None:
+    """Hook for deterministic stale-recovery interleaving tests."""
+
+
 def pid_exists(pid: int) -> bool:
     """Return whether a PID is still present on Windows and POSIX systems."""
     if pid <= 0:
@@ -42,10 +46,20 @@ class RunLock:
 
                 if self._read_contents() != previous:
                     continue
+                claim = self.path.with_name(
+                    f"{self.path.name}.recovering-{uuid4().hex}"
+                )
                 try:
-                    self.path.unlink()
+                    os.replace(self.path, claim)
                 except FileNotFoundError:
                     continue
+                try:
+                    _after_stale_lock_claimed(self.path, claim)
+                finally:
+                    try:
+                        claim.unlink()
+                    except FileNotFoundError:
+                        pass
             else:
                 with os.fdopen(fd, "w", encoding="utf-8") as lock_file:
                     lock_file.write(self._contents)

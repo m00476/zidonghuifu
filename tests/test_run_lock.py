@@ -36,6 +36,23 @@ def test_stale_pid_lock_is_recovered(tmp_path, monkeypatch):
     assert not path.exists()
 
 
+def test_stale_recovery_does_not_unlink_replacement_live_lock(tmp_path, monkeypatch):
+    path = tmp_path / ".run.lock"
+    path.write_text("12345\n", encoding="utf-8")
+    replacement = "99999\nreplacement-token\n"
+    monkeypatch.setattr(run_lock, "pid_exists", lambda pid: pid == 99999)
+
+    def create_replacement(_path, _claim):
+        path.write_text(replacement, encoding="utf-8")
+
+    monkeypatch.setattr(run_lock, "_after_stale_lock_claimed", create_replacement)
+
+    with pytest.raises(RuntimeError):
+        RunLock(path).acquire()
+
+    assert path.read_text(encoding="utf-8") == replacement
+
+
 def test_lock_releases_when_run_raises(tmp_path):
     path = tmp_path / ".run.lock"
 
