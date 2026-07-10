@@ -1,9 +1,12 @@
 import sys
 import time
 import traceback
+from pathlib import Path
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 from core.config_loader import load_config
+from core.run_lock import RunLock
 from core.browser import BrowserSession
 from core.message_reader import MessageReader
 from core.logger import log_record
@@ -90,9 +93,8 @@ def _finish(record):
     return record
 
 
-def run_loop():
+def run_loop(cfg):
     load_dotenv()
-    cfg = load_config("config.yaml")
     session = BrowserSession(cfg).start()
     try:
         if not session.login():
@@ -119,7 +121,7 @@ def run_loop():
         session.close()
 
 
-def run_loop_api():
+def run_loop_api(cfg):
     """API 版多店铺循环(脱离浏览器): 无头登录拿 token -> ErpApi 收发。
     判断逻辑与 run_loop 完全一致, 但不爬 DOM、不点按钮。"""
     from urllib.parse import urlparse
@@ -127,7 +129,6 @@ def run_loop_api():
     from core.config_loader import resolve_account_credentials
 
     load_dotenv()
-    cfg = load_config("config.yaml")
     user, pw = resolve_account_credentials(cfg)
     p = urlparse(cfg["site"]["login_url"])
     site = f"{p.scheme}://{p.netloc}"
@@ -153,9 +154,33 @@ def _auto_report(summary):
         print(f"(报告生成跳过: {e})")
 
 
+def select_run_mode(argv, cfg):
+    has_api = "--api" in argv
+    has_browser = "--browser" in argv
+    if has_api and has_browser:
+        raise RuntimeError("不能同时指定 --api 和 --browser。")
+    if has_api:
+        return "api"
+    if has_browser:
+        return "browser"
+    return "api" if cfg.get("send", {}).get("auto_send") else "browser"
+
+
+def _warn_for_http_url(cfg):
+    login_url = cfg.get("site", {}).get("login_url", "")
+    if urlparse(login_url).scheme.lower() == "http":
+        print("警告：ERP 使用 HTTP 连接，请仅在受信任网络或 VPN 中运行。")
+
+
+def main(argv=None):
+    cfg = load_config("config.yaml")
+    mode = select_run_mode(sys.argv[1:] if argv is None else argv, cfg)
+    _warn_for_http_url(cfg)
+    with RunLock(Path("data") / ".run.lock"):
+        if mode == "api":
+            return run_loop_api(cfg)
+        return run_loop(cfg)
+
+
 if __name__ == "__main__":
-    import sys as _sys
-    if "--api" in _sys.argv:
-        run_loop_api()
-    else:
-        run_loop()
+    main()
