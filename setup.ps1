@@ -69,21 +69,42 @@ Write-Host "==================================================" -ForegroundColor
 
 try {
     Write-Host "[1/6] Checking Python..." -ForegroundColor Green
-    $pythonCommand = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $pythonCommand) {
-        Write-Host "[X] Python was not found." -ForegroundColor Red
-        Write-Host "    Install Python 3.10+ first. Python 3.12 is recommended."
-        Write-Host "    During installation, check: Add python.exe to PATH."
+    $pythonCandidates = @()
+    $pythonCommands = @(Get-Command python.exe -CommandType Application -All -ErrorAction SilentlyContinue)
+    foreach ($command in $pythonCommands) {
+        $pythonCandidates += [PSCustomObject]@{ Path = $command.Source; Args = @() }
+    }
+    $pyCommands = @(Get-Command py.exe -CommandType Application -All -ErrorAction SilentlyContinue)
+    foreach ($command in $pyCommands) {
+        $pythonCandidates += [PSCustomObject]@{ Path = $command.Source; Args = @("-3") }
+    }
+
+    $basePython = $null
+    $basePythonArgs = @()
+    foreach ($candidate in $pythonCandidates) {
+        $candidatePath = $candidate.Path
+        $candidateArgs = @($candidate.Args)
+        try {
+            & $candidatePath @candidateArgs -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)"
+            if ($LASTEXITCODE -eq 0) {
+                $basePython = $candidatePath
+                $basePythonArgs = $candidateArgs
+                break
+            }
+        } catch {
+            continue
+        }
+    }
+    if (-not $basePython) {
+        Write-Host "[错误] 未找到可用的 Python 3.10 或更高版本。" -ForegroundColor Red
+        Write-Host "    请安装 Python 3.10+（推荐 Python 3.12），并勾选 Add python.exe to PATH。"
         Pause-And-Exit 1
     }
-    $basePython = $pythonCommand.Source
-    & $basePython -c "import sys; print(sys.executable)"
-    if ($LASTEXITCODE -ne 0) { throw "Python was found but could not be executed" }
 
     $venvPython = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
     if (!(Test-Path $venvPython -PathType Leaf)) {
         Write-Host "    Creating project virtual environment..."
-        & $basePython -m venv (Join-Path $PSScriptRoot ".venv")
+        & $basePython @basePythonArgs -m venv (Join-Path $PSScriptRoot ".venv")
         if ($LASTEXITCODE -ne 0) { throw "virtual environment creation failed" }
     }
     & $venvPython --version
