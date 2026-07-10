@@ -21,11 +21,19 @@ _PAIRS = [("客户消息", "客户消息(中文)"), ("AI生成回复", "AI生成
 
 
 def generate_report(n: int = 50, do_translate: bool = True,
-                    log_xlsx: str = LOG_XLSX, out_md: str = OUT_MD) -> str | None:
-    """生成报告, 返回输出路径; 无日志时返回 None。"""
+                    log_xlsx: str = LOG_XLSX, out_md: str = OUT_MD,
+                    start_row: int | None = None) -> dict:
+    """Generate a report for the latest ``n`` rows or rows from ``start_row``."""
+    result = {
+        "path": None,
+        "rows": 0,
+        "translated": 0,
+        "translation_failures": 0,
+        "errors": [],
+    }
     path = Path(log_xlsx)
     if not path.exists():
-        return None
+        return result
     wb = load_workbook(path)
     ws = wb.active
     _migrate_header(ws)
@@ -33,7 +41,9 @@ def generate_report(n: int = 50, do_translate: bool = True,
     col = {name: header.index(name) + 1 for name in
            ["店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号", "订单状态",
             "AI生成回复", "AI生成回复(中文)", "状态", "是否已发送"]}
-    first_row = max(2, ws.max_row - n + 1)
+    first_row = max(2, start_row) if start_row is not None else max(2, ws.max_row - n + 1)
+    if first_row > ws.max_row:
+        return result
 
     if do_translate:
         try:
@@ -49,13 +59,16 @@ def generate_report(n: int = 50, do_translate: bool = True,
                     if text not in cache:
                         try:
                             cache[text] = ai_reply.translate_text(text, ds)
-                        except Exception:
+                        except Exception as exc:
                             cache[text] = ""
+                            result["translation_failures"] += 1
+                            result["errors"].append(f"translation failed: {exc}")
                     if cache[text]:
                         ws.cell(row=row, column=col[dst], value=cache[text])
+                        result["translated"] += 1
             wb.save(path)
-        except Exception:
-            pass   # 翻译整体失败不影响出报告
+        except Exception as exc:
+            result["errors"].append(f"translation setup failed: {exc}")
 
     def cell(r, name):
         return r[col[name] - 1]
@@ -82,4 +95,6 @@ def generate_report(n: int = 50, do_translate: bool = True,
 
     os.makedirs(os.path.dirname(out_md) or ".", exist_ok=True)
     io.open(out_md, "w", encoding="utf-8").write("\n".join(L))
-    return out_md
+    result["path"] = str(out_md)
+    result["rows"] = len(rows)
+    return result

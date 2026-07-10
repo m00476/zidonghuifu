@@ -9,7 +9,7 @@ from core.config_loader import load_config
 from core.run_lock import RunLock
 from core.browser import BrowserSession
 from core.message_reader import MessageReader
-from core.logger import log_record
+from core.logger import log_last_row, log_record, log_records
 from core import store_navigator
 
 LOG_XLSX = "data/logs.xlsx"
@@ -95,6 +95,9 @@ def _finish(record):
 
 def run_loop(cfg):
     load_dotenv()
+    records = []
+    start_row = log_last_row(LOG_XLSX) + 1
+    summary = None
     session = BrowserSession(cfg).start()
     try:
         if not session.login():
@@ -103,16 +106,18 @@ def run_loop(cfg):
             return
         session.open_console()
         reader = MessageReader(session.page, cfg)
-        summary = store_navigator.process_all(
-            session, reader, cfg, lambda r: log_record(LOG_XLSX, r)
-        )
+        summary = store_navigator.process_all(session, reader, cfg, records.append)
         print("LOOP DONE:", summary)
-        _auto_report(summary)
         return summary
     except Exception:
         traceback.print_exc()
         session.screenshot("loop_exception")
     finally:
+        try:
+            log_records(LOG_XLSX, records)
+            _auto_report(summary, start_row)
+        except Exception as e:
+            print(f"(日志或报告生成跳过: {e})")
         try:
             if sys.stdin.isatty():
                 input("处理完成，回车关闭浏览器...")
@@ -129,27 +134,33 @@ def run_loop_api(cfg):
     from core.config_loader import resolve_account_credentials
 
     load_dotenv()
+    records = []
+    start_row = log_last_row(LOG_XLSX) + 1
+    summary = None
     user, pw = resolve_account_credentials(cfg)
     p = urlparse(cfg["site"]["login_url"])
     site = f"{p.scheme}://{p.netloc}"
     token = erp_api.login(site, user, pw)
     api = erp_api.ErpApi(f"{site}/shopeeApi/ozon", token, user)
-    summary = store_navigator.process_all_api(
-        api, cfg, lambda r: log_record(LOG_XLSX, r)
-    )
-    print("LOOP DONE(API):", summary)
-    _auto_report(summary)
-    return summary
+    try:
+        summary = store_navigator.process_all_api(api, cfg, records.append)
+        print("LOOP DONE(API):", summary)
+        return summary
+    finally:
+        try:
+            log_records(LOG_XLSX, records)
+            _auto_report(summary, start_row)
+        except Exception as e:
+            print(f"(日志或报告生成跳过: {e})")
 
 
-def _auto_report(summary):
+def _auto_report(summary, start_row):
     """运行结束自动生成带中文翻译的报告(失败不影响主流程)。"""
     try:
         from core.report import generate_report
-        n = max(int(summary.get("convs", 0)) if summary else 0, 50)
-        out = generate_report(n=n)
-        if out:
-            print(f"报告已生成: {out}")
+        result = generate_report(start_row=start_row)
+        if result["path"]:
+            print(f"报告已生成: {result['path']}")
     except Exception as e:
         print(f"(报告生成跳过: {e})")
 
