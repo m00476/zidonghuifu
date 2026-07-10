@@ -22,16 +22,25 @@ def test_setup_collects_all_required_env_values():
 
 def test_setup_uses_project_virtual_environment():
     text = (ROOT / "setup.ps1").read_text(encoding="utf-8")
-    assert ".venv\\Scripts\\python.exe" in text
-    assert "-m venv" in text
+    lines = [line.strip() for line in text.splitlines()]
+
+    assert '$venvPython = Join-Path $PSScriptRoot ".venv\\Scripts\\python.exe"' in lines
+    assert [line for line in lines if "-m venv" in line] == [
+        '& $basePython -m venv (Join-Path $PSScriptRoot ".venv")'
+    ]
     assert "& $venvPython -m pip" in text
     assert "& $venvPython -m playwright install chromium" in text
     assert "& $venvPython -c $importCheck" in text
 
 
 def test_run_scripts_require_project_virtual_environment():
+    expected_command = '"%~dp0.venv\\Scripts\\python.exe" main.py'
+    bare_python_prefixes = ("python ", "python.exe ", "py ", "py.exe ")
+
     for name in ("run.bat", "运行.bat"):
         text = (ROOT / name).read_text(encoding="utf-8")
-        assert ".venv\\Scripts\\python.exe" in text
-        assert "main.py" in text
+        lines = [line.strip() for line in text.splitlines()]
+
+        assert [line for line in lines if "main.py" in line.lower()] == [expected_command]
+        assert not any(line.lower().startswith(bare_python_prefixes) for line in lines)
         assert "--api" not in text
