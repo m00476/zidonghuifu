@@ -31,6 +31,24 @@ def test_auto_send_off_never_sends():
     assert should_auto_send(False, "thanks", CFG_OFF) is False
 
 
+@pytest.mark.parametrize("value", ["false", "true", 0, 1, None])
+def test_should_auto_send_rejects_non_boolean_auto_send(value):
+    cfg = {"send": {"auto_send": value}, "high_confidence_intents": ["thanks"]}
+
+    with pytest.raises(RuntimeError, match="发送配置错误.*auto_send.*布尔值"):
+        should_auto_send(False, "thanks", cfg)
+
+
+def test_should_auto_send_keeps_fixed_template_as_manual_draft_when_reply_language_blank():
+    cfg = {
+        "reply_language": "",
+        "send": {"auto_send": True},
+        "high_confidence_intents": ["closing"],
+    }
+
+    assert should_auto_send(False, "closing", cfg) is False
+
+
 def test_validate_reply_rejects_empty_text():
     assert validate_reply("   ", {"reply_language": "ru", "send": {}}) == (False, "回复为空")
 

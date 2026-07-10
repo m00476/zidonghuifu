@@ -10,6 +10,19 @@ _HAN_RE = re.compile(r"[\u4E00-\u9FFF]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
 _LANGUAGE_PATTERNS = {"ru": _CYRILLIC_RE, "zh": _HAN_RE, "en": _LATIN_RE}
 _LANGUAGE_NAMES = {"ru": "俄语", "zh": "中文", "en": "英语"}
+_FIXED_TEMPLATE_INTENTS = {
+    "ask_order_id", "cancel_order", "change_address", "closing",
+    "extend_pickup", "product_inquiry", "urging", "wrong_product",
+}
+
+
+def require_auto_send_bool(cfg: dict) -> bool:
+    """读取发送开关；非布尔配置必须在任何发送路径前失败。"""
+    send_cfg = cfg.get("send") if isinstance(cfg, dict) else None
+    auto_send = send_cfg.get("auto_send") if isinstance(send_cfg, dict) else None
+    if not isinstance(auto_send, bool):
+        raise RuntimeError("发送配置错误：send.auto_send 必须显式设置为布尔值 true 或 false。")
+    return auto_send
 
 
 def validate_reply(reply, cfg: dict, expected_language: str | None = None) -> tuple[bool, str]:
@@ -63,8 +76,13 @@ def validate_reply(reply, cfg: dict, expected_language: str | None = None) -> tu
     return True, ""
 
 def should_auto_send(risk: bool, intent: str, cfg: dict) -> bool:
+    auto_send = require_auto_send_bool(cfg)
+    reply_language = cfg.get("reply_language")
+    if (reply_language is None or (isinstance(reply_language, str) and not reply_language.strip())) \
+            and intent in _FIXED_TEMPLATE_INTENTS:
+        return False
     return (
-        bool(cfg["send"]["auto_send"])
+        auto_send
         and not risk
         and intent in cfg["high_confidence_intents"]
     )

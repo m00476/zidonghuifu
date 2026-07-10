@@ -1,6 +1,8 @@
 """process_all_api 干跑逻辑测试(用假 ErpApi, 不联网)。"""
 import copy
 
+import pytest
+
 from core.config_loader import load_config
 from core import store_navigator
 
@@ -133,3 +135,24 @@ def test_process_all_api_global_max_convs_stops_before_later_page():
     assert api.pages == [1]
     assert summary["processed"] == 2
     assert [rec["conversation_id"] for rec in recs] == ["c1", "c2"]
+
+
+class PageTwoFailureApi(MultiPageFakeApi):
+    def list_conversations(self, shop, find_type, page=1, size=50):
+        if page == 2:
+            self.pages.append(page)
+            raise OSError("upstream timeout")
+        return super().list_conversations(shop, find_type, page, size)
+
+
+def test_process_all_api_propagates_page_two_conversation_failure():
+    cfg = copy.deepcopy(CFG)
+    cfg["send"]["auto_send"] = False
+    cfg["target"]["tabs"] = ["Unread"]
+    cfg["loop"]["conv_page_size"] = 2
+    api = PageTwoFailureApi()
+
+    with pytest.raises(RuntimeError, match="Ozon-1.*Unread.*第 2 页.*upstream timeout"):
+        store_navigator.process_all_api(api, cfg, lambda record: None)
+
+    assert api.pages == [1, 2]

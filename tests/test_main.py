@@ -90,3 +90,16 @@ def test_auto_report_prints_structured_report_counts_and_errors(monkeypatch, cap
     assert "translated=3" in output
     assert "translation_failures=1" in output
     assert "translation failed: timeout" in output
+
+
+@pytest.mark.parametrize("value", ["false", "true", 0, 1, None])
+def test_select_run_mode_rejects_non_boolean_auto_send_before_mode_selection(value):
+    cfg = {"send": {"auto_send": value}}
+
+    with pytest.raises(RuntimeError, match="发送配置错误.*auto_send.*布尔值"):
+        main.select_run_mode([], cfg)
+
+
+def test_select_run_mode_uses_boolean_auto_send_when_no_mode_is_specified():
+    assert main.select_run_mode([], {"send": {"auto_send": True}}) == "api"
+    assert main.select_run_mode([], {"send": {"auto_send": False}}) == "browser"

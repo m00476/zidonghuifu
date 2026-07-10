@@ -11,6 +11,7 @@ from core.browser import BrowserSession
 from core.message_reader import MessageReader
 from core.logger import log_last_row, log_record, log_records
 from core import store_navigator
+from core import sender as sender_mod
 
 LOG_XLSX = "data/logs.xlsx"
 
@@ -177,6 +178,7 @@ def _auto_report(summary, start_row):
 
 
 def select_run_mode(argv, cfg):
+    auto_send = sender_mod.require_auto_send_bool(cfg)
     has_api = "--api" in argv
     has_browser = "--browser" in argv
     if has_api and has_browser:
@@ -185,7 +187,7 @@ def select_run_mode(argv, cfg):
         return "api"
     if has_browser:
         return "browser"
-    return "api" if cfg.get("send", {}).get("auto_send") else "browser"
+    return "api" if auto_send else "browser"
 
 
 def _warn_for_http_url(cfg):

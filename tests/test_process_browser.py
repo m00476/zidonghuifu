@@ -107,7 +107,7 @@ def test_browser_auto_send_valid_reply_fills_then_sends(monkeypatch):
     assert recs[0]["sent"] is True
 
 
-def test_browser_auto_send_keeps_fixed_russian_template_when_language_is_auto_detected(monkeypatch):
+def test_browser_auto_send_keeps_fixed_template_as_draft_when_language_is_auto_detected(monkeypatch):
     cfg = copy.deepcopy(CFG)
     cfg["reply_language"] = ""
     cfg["send"]["auto_send"] = True
@@ -123,7 +123,8 @@ def test_browser_auto_send_keeps_fixed_russian_template_when_language_is_auto_de
 
     summary, reader, recs = _run_browser_flow(monkeypatch, cfg)
 
-    assert summary["sent"] == 1
+    assert summary["sent"] == 0
     assert reader.filled == ["Спасибо за сообщение."]
-    assert sent and sent[0][2] == "Спасибо за сообщение."
-    assert recs[0]["sent"] is True
+    assert sent == []
+    assert recs[0]["sent"] is False
+    assert recs[0]["state"] == "已填充待人工确认"

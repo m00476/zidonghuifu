@@ -281,15 +281,18 @@ def _verify_sent_api(api, chat_id: str, shop: str, expected: str) -> bool:
     return bool(norm_exp) and norm_exp[:20] in norm_last
 
 
-def _iter_api_conversations(api, shop: str, find_type: str, page_size: int):
+def _iter_api_conversations(api, shop: str, find_type: str, page_size: int,
+                            tab_label: str | None = None):
     page = 1
     while True:
         try:
             conversations = api.list_conversations(
                 shop, find_type, page=page, size=page_size
             )
-        except Exception:
-            return
+        except Exception as exc:
+            raise RuntimeError(
+                f"API 会话分页失败：店铺 {shop}，标签 {tab_label or find_type}，第 {page} 页：{exc}"
+            ) from exc
         if not conversations:
             return
         yield from conversations
@@ -315,7 +318,9 @@ def process_all_api(api, cfg: dict, log_fn) -> dict:
     for shop in stores:
         for tab in tabs:
             find_type = _TAB_FIND_TYPE.get(tab, tab.lower())
-            convs = iter(_iter_api_conversations(api, shop, find_type, conv_page_size))
+            convs = iter(_iter_api_conversations(
+                api, shop, find_type, conv_page_size, tab_label=tab
+            ))
             while not (max_convs and conv_count >= max_convs):
                 c = next(convs, None)
                 if c is None:
