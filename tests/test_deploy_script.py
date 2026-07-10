@@ -101,3 +101,35 @@ def test_run_scripts_exit_with_setup_prompt_when_venv_is_missing():
         ]
         start = lines.index(expected_block[0])
         assert lines[start : start + len(expected_block)] == expected_block
+
+
+def test_package_excludes_entire_private_runtime_data_directory():
+    text = (ROOT / "打包.ps1").read_text(encoding="utf-8")
+
+    assert '"$src\\data"' in text
+    assert '"logs.xlsx"' not in text
+
+
+def test_setup_creates_private_runtime_data_directory():
+    text = (ROOT / "setup.ps1").read_text(encoding="utf-8")
+
+    assert 'New-Item -ItemType Directory -Force -Path "data", "screenshots"' in text
+
+
+def test_package_validates_zip_entries_for_private_runtime_artifacts():
+    text = (ROOT / "打包.ps1").read_text(encoding="utf-8")
+
+    assert "[System.IO.Compression.ZipFile]::OpenRead($zip)" in text
+    assert "$archive.Entries" in text
+    assert "Remove-Item -LiteralPath $zip -Force" in text
+    for private_entry in (
+        ".env",
+        "logs\\.xlsx",
+        "\\.md",
+        "data/",
+        "screenshots/",
+        ".userdata/",
+        ".git/",
+        "_recon/",
+    ):
+        assert private_entry in text
