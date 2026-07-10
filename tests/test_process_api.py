@@ -67,3 +67,23 @@ def test_process_all_api_does_not_send_invalid_high_confidence_reply():
     assert api.sent == []
     assert recs[0]["risk"] is True
     assert recs[0]["state"].startswith("需要人工处理(回复校验失败:")
+
+
+class FreeFormFakeApi(FakeApi):
+    def get_messages(self, chat_id, shop):
+        return [{"role": "customer", "original": "\u0413\u0434\u0435 \u043f\u043e\u0441\u044b\u043b\u043a\u0430?", "translation": None}]
+
+
+def test_process_all_api_rejects_wrong_auto_detected_reply_language(monkeypatch):
+    cfg = copy.deepcopy(CFG)
+    cfg["reply_language"] = ""
+    cfg["send"]["auto_send"] = True
+    api = FreeFormFakeApi()
+    recs = []
+    monkeypatch.setattr(store_navigator.ai_reply, "generate_reply", lambda *args: "Hello, customer.")
+
+    summary = store_navigator.process_all_api(api, cfg, recs.append)
+
+    assert summary["sent"] == 0
+    assert api.sent == []
+    assert recs[0]["risk"] is True

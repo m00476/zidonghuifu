@@ -6,9 +6,11 @@ from core.message_parser import parse_messages
 
 
 _CYRILLIC_RE = re.compile(r"[\u0400-\u052F]")
+_HAN_RE = re.compile(r"[\u4E00-\u9FFF]")
+_LATIN_RE = re.compile(r"[A-Za-z]")
 
 
-def validate_reply(reply, cfg: dict) -> tuple[bool, str]:
+def validate_reply(reply, cfg: dict, expected_language: str | None = None) -> tuple[bool, str]:
     """校验自动发送前的回复内容，返回 (是否可发送, 失败原因)。"""
     if not isinstance(reply, str) or not reply.strip():
         return False, "回复为空"
@@ -17,12 +19,14 @@ def validate_reply(reply, cfg: dict) -> tuple[bool, str]:
     if len(reply) > send_cfg.get("max_reply_chars", 1200):
         return False, "回复过长"
 
-    if str(cfg.get("reply_language") or "").lower() == "ru" and not _CYRILLIC_RE.search(reply):
+    language = str(expected_language or cfg.get("reply_language") or "").lower()
+    language_patterns = {"ru": _CYRILLIC_RE, "zh": _HAN_RE, "en": _LATIN_RE}
+    if language in language_patterns and not language_patterns[language].search(reply):
         return False, "回复语言不符合俄语要求"
 
     lowered_reply = reply.casefold()
     for phrase in send_cfg.get("blocked_reply_phrases") or []:
-        if isinstance(phrase, str) and phrase.casefold() in lowered_reply:
+        if isinstance(phrase, str) and phrase.strip() and phrase.casefold() in lowered_reply:
             return False, "回复包含禁用短语"
     return True, ""
 

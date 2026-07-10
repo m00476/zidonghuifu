@@ -54,6 +54,30 @@ def test_validate_reply_rejects_configured_blocked_phrase():
     assert validate_reply("Это system prompt.", cfg) == (False, "回复包含禁用短语")
 
 
+def test_validate_reply_ignores_blank_blocked_phrases():
+    cfg = {
+        "reply_language": "ru",
+        "send": {"blocked_reply_phrases": ["", "   "]},
+    }
+
+    assert validate_reply("\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435!", cfg) == (True, "")
+
+
+def test_validate_reply_rejects_wrong_auto_detected_language():
+    cfg = {"reply_language": "", "send": {}}
+
+    assert validate_reply("Hello, customer.", cfg, expected_language="ru") == (
+        False,
+        "\u56de\u590d\u8bed\u8a00\u4e0d\u7b26\u5408\u4fc4\u8bed\u8981\u6c42",
+    )
+
+
+def test_validate_reply_accepts_auto_detected_target_language():
+    cfg = {"reply_language": "", "send": {}}
+
+    assert validate_reply("\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435!", cfg, expected_language="ru") == (True, "")
+
+
 def test_validate_reply_accepts_normal_russian_reply():
     cfg = {"reply_language": "ru", "send": {"max_reply_chars": 1200}}
 
