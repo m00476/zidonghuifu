@@ -69,23 +69,34 @@ Write-Host "==================================================" -ForegroundColor
 
 try {
     Write-Host "[1/6] Checking Python..." -ForegroundColor Green
-    $py = Get-Command python -ErrorAction SilentlyContinue
-    if (-not $py) {
+    $pythonCommand = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $pythonCommand) {
         Write-Host "[X] Python was not found." -ForegroundColor Red
         Write-Host "    Install Python 3.10+ first. Python 3.12 is recommended."
         Write-Host "    During installation, check: Add python.exe to PATH."
         Pause-And-Exit 1
     }
-    python --version
+    $basePython = $pythonCommand.Source
+    & $basePython -c "import sys; print(sys.executable)"
+    if ($LASTEXITCODE -ne 0) { throw "Python was found but could not be executed" }
+
+    $venvPython = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+    if (!(Test-Path $venvPython -PathType Leaf)) {
+        Write-Host "    Creating project virtual environment..."
+        & $basePython -m venv (Join-Path $PSScriptRoot ".venv")
+        if ($LASTEXITCODE -ne 0) { throw "virtual environment creation failed" }
+    }
+    & $venvPython --version
+    if ($LASTEXITCODE -ne 0) { throw "project virtual environment is not executable" }
 
     Write-Host "[2/6] Installing Python dependencies..." -ForegroundColor Green
-    python -m pip install --upgrade pip
+    & $venvPython -m pip install --upgrade pip
     if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed" }
-    python -m pip install -r requirements.txt
+    & $venvPython -m pip install -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw "dependency install failed" }
 
     Write-Host "[3/6] Installing Playwright Chromium..." -ForegroundColor Green
-    python -m playwright install chromium
+    & $venvPython -m playwright install chromium
     if ($LASTEXITCODE -ne 0) { throw "Chromium install failed. Check network and retry." }
 
     Write-Host "[4/6] Configuring .env..." -ForegroundColor Green
@@ -104,7 +115,7 @@ try {
 
     Write-Host "[6/6] Self-check..." -ForegroundColor Green
     $importCheck = "import ddddocr, playwright, openpyxl, yaml, requests, bs4; print('    dependency import OK')"
-    python -c $importCheck
+    & $venvPython -c $importCheck
     if ($LASTEXITCODE -ne 0) { throw "dependency import failed" }
     $conn = Test-NetConnection -ComputerName 180.167.156.35 -Port 7071 -WarningAction SilentlyContinue
     if ($conn.TcpTestSucceeded) {
