@@ -46,7 +46,12 @@ class AgentTools:
 
     @staticmethod
     def _require_select_order_args(args: dict[str, Any]) -> None:
-        if set(args) != {"order_id"} or type(args.get("order_id")) is not str or not args["order_id"]:
+        if (
+            set(args) != {"order_id"}
+            or type(args.get("order_id")) is not str
+            or not args["order_id"]
+            or args["order_id"].lower().startswith(("http://", "https://"))
+        ):
             raise AgentToolError("select_order 需要非空 order_id")
 
     def _conversation_context(self) -> dict[str, Any]:

@@ -95,6 +95,12 @@ def test_select_order_requires_nonempty_string_order_id(args):
         AgentTools([], {"orders": []}).call("select_order", args)
 
 
+@pytest.mark.parametrize("url", ["http://example.test/order/1", "https://example.test/order/1"])
+def test_select_order_rejects_url_order_id(url):
+    with pytest.raises(AgentToolError, match="order_id"):
+        AgentTools([], {"orders": []}).call("select_order", {"order_id": url})
+
+
 def test_select_order_returns_empty_minimal_fields_when_id_is_not_present():
     result = AgentTools([], {"orders": [{"order_id": "123"}]}).call("select_order", {"order_id": "12"})
 
