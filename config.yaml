@@ -52,6 +52,13 @@ deepseek:
   timeout_s: 30
   max_retries: 2
   retry_delay_s: 1
+agent:
+  enabled: false
+  mode: "shadow"
+  min_confidence: 0.85
+  max_tools_per_run: 4
+  context_messages: 10
+  fallback_to_rules: true
 risk_keywords:
   - 举报
   - 骗人
