@@ -45,11 +45,32 @@ def test_plan_rejects_unknown_tool_with_clear_message():
         AgentPlan.from_dict({"intent": "查询", "need_tools": ["send_message"]})
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        [],
+        {"intent": 1},
+        {"intent": "查询", "need_tools": "get_order"},
+        {"intent": "查询", "need_tools": ["get_order", 1]},
+    ],
+)
+def test_plan_rejects_invalid_input_types(data):
+    with pytest.raises(AgentSchemaError):
+        AgentPlan.from_dict(data)
+
+
 def test_models_are_frozen():
     plan = AgentPlan.from_dict({"intent": "问候"})
 
     with pytest.raises(FrozenInstanceError):
         plan.intent = "已修改"
+
+
+def test_decision_is_frozen():
+    decision = AgentDecision.from_dict(valid_decision())
+
+    with pytest.raises(FrozenInstanceError):
+        decision.reply = "已修改"
 
 
 def test_decision_accepts_complete_valid_data_without_changing_strings():
@@ -98,3 +119,19 @@ def test_decision_rejects_extra_fields():
 def test_decision_rejects_unknown_tool_with_clear_message():
     with pytest.raises(AgentSchemaError, match="工具"):
         AgentDecision.from_dict(valid_decision(need_tools=["send_message"]))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        [],
+        {},
+        valid_decision(need_tools=()),
+        valid_decision(intent=1),
+        valid_decision(reason=1),
+        valid_decision(confidence=-0.01),
+    ],
+)
+def test_decision_rejects_missing_or_invalid_boundary_values(data):
+    with pytest.raises(AgentSchemaError):
+        AgentDecision.from_dict(data)
