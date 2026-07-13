@@ -16,6 +16,18 @@ from core import sender as sender_mod
 LOG_XLSX = "data/logs.xlsx"
 
 
+def validate_agent_runtime(cfg, argv=None):
+    agent = cfg.get("agent") if type(cfg) is dict else None
+    if type(agent) is not dict or agent.get("enabled") is not True:
+        return
+
+    send = cfg.get("send")
+    if type(send) is not dict or send.get("auto_send") is not False:
+        raise RuntimeError("Agent 模式要求 send.auto_send 必须为 false。")
+    if "--api" in (argv or []):
+        raise RuntimeError("启用 Agent 时不能使用 --api；Agent 仅支持浏览器人工审核。")
+
+
 def run_single():
     load_dotenv()
     cfg = load_config("config.yaml")
@@ -178,6 +190,7 @@ def _auto_report(summary, start_row):
 
 
 def select_run_mode(argv, cfg):
+    validate_agent_runtime(cfg, argv)
     auto_send = sender_mod.require_auto_send_bool(cfg)
     has_api = "--api" in argv
     has_browser = "--browser" in argv
@@ -198,7 +211,9 @@ def _warn_for_http_url(cfg):
 
 def main(argv=None):
     cfg = load_config("config.yaml")
-    mode = select_run_mode(sys.argv[1:] if argv is None else argv, cfg)
+    args = sys.argv[1:] if argv is None else argv
+    validate_agent_runtime(cfg, args)
+    mode = select_run_mode(args, cfg)
     _warn_for_http_url(cfg)
     with RunLock(Path("data") / ".run.lock"):
         if mode == "api":

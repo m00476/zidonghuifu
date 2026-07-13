@@ -6,6 +6,9 @@ from core import risk as risk_mod
 from core import ai_reply
 from core import order_reader
 from core import sender as sender_mod
+from core.agent_assistant import AgentAssistant, AgentRunResult
+from core.agent_client import AgentClient
+from core.agent_tools import AgentTools
 from core.message_parser import extract_last_customer_message
 
 # UI 标签名 -> 接口 find_type
@@ -52,10 +55,44 @@ def _new_record(shop, conversation_id=None):
     return {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "shop": shop,
             "conversation_id": conversation_id, "customer_msg": None, "order_id": None,
             "status": None, "logistics": None, "ai_reply": None,
-            "risk": False, "state": "init", "sent": False}
+            "risk": False, "state": "init", "sent": False,
+            "agent_intent": None, "agent_confidence": None, "agent_reply": None,
+            "agent_action": None, "agent_error_category": None,
+            "agent_tools": "", "agent_latency_ms": None}
 
 
 _LOGISTICS_INTENTS = {"logistics", "not_received"}
+
+
+def _agent_enabled(cfg: dict) -> bool:
+    agent = cfg.get("agent") if type(cfg) is dict else None
+    return type(agent) is dict and agent.get("enabled") is True
+
+
+def _run_agent(text: str, order: dict, cfg: dict, reader):
+    """Run the read-only Agent through one replaceable browser-only helper."""
+    try:
+        tools = AgentTools(
+            [{"role": "customer", "text": text}],
+            order,
+            tracking_reader=reader.read_logistics_detail,
+        )
+        client = AgentClient(cfg["deepseek"])
+        return AgentAssistant(client, cfg).decide(text, tools)
+    except Exception:
+        return AgentRunResult(None, (), 0, "client_error", False)
+
+
+def _record_agent_result(rec: dict, result) -> None:
+    decision = getattr(result, "decision", None)
+    rec["agent_intent"] = getattr(decision, "intent", None)
+    rec["agent_confidence"] = getattr(decision, "confidence", None)
+    rec["agent_reply"] = getattr(decision, "reply", None)
+    rec["agent_action"] = getattr(decision, "action", None)
+    rec["agent_error_category"] = getattr(result, "error_category", "client_error")
+    tools_called = getattr(result, "tools_called", ())
+    rec["agent_tools"] = ",".join(tool for tool in tools_called if type(tool) is str)
+    rec["agent_latency_ms"] = getattr(result, "latency_ms", None)
 
 
 def _determine_reply(text: str, order: dict, cfg: dict, reader=None,
@@ -206,6 +243,34 @@ def process_all(session, reader, cfg, log_fn) -> dict:
                             rec["risk"] = True
                             rec["state"] = f"需要人工处理(AI接口失败:{reply})"
                             session.screenshot("ai_error_manual"); log_fn(rec); continue
+
+                        if _agent_enabled(cfg):
+                            agent_cfg = cfg["agent"]
+                            agent_result = _run_agent(text, order, cfg, reader)
+                            _record_agent_result(rec, agent_result)
+
+                            if agent_cfg.get("mode", "shadow") == "manual":
+                                if agent_result.error_category:
+                                    if agent_cfg.get("fallback_to_rules") is True:
+                                        rec["ai_reply"] = reply
+                                        reader.fill_reply(reply)
+                                        rec["state"] = "Agent失败-已填充规则草稿"
+                                    else:
+                                        rec["state"] = "需要人工处理(Agent失败)"
+                                elif agent_result.can_fill_draft:
+                                    agent_reply = rec["agent_reply"]
+                                    valid, reason = sender_mod.validate_reply(
+                                        agent_reply, cfg, expected_language
+                                    )
+                                    if valid:
+                                        rec["ai_reply"] = agent_reply
+                                        reader.fill_reply(agent_reply)
+                                        rec["state"] = "已填充待人工确认"
+                                    else:
+                                        rec["state"] = f"需要人工处理(Agent回复校验失败:{reason})"
+                                else:
+                                    rec["state"] = "需要人工处理(Agent草稿不可用)"
+                                log_fn(rec); continue
 
                         rec["ai_reply"] = reply
                         auto_send = sender_mod.should_auto_send(False, intent, cfg)
