@@ -19,6 +19,23 @@ OUT_MD = "data/发送报告.md"
 
 _PAIRS = [("客户消息", "客户消息(中文)"), ("AI生成回复", "AI生成回复(中文)")]
 
+_AGENT_REPORT_FIELDS = [
+    ("Agent意图", "意图", None),
+    ("Agent置信度", "置信度", None),
+    ("Agent工具", "工具", None),
+    ("Agent原因", "原因", 500),
+    ("Agent草稿", "草稿", None),
+    ("人工结果", "人工结果", None),
+    ("Agent耗时(ms)", "耗时", None),
+    ("Agent模型", "模型", None),
+]
+
+
+def _markdown_value(value, limit: int | None = None) -> str:
+    text = "" if value is None else str(value)
+    text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+    return text[:limit] if limit is not None else text
+
 
 def generate_report(n: int = 50, do_translate: bool = True,
                     log_xlsx: str = LOG_XLSX, out_md: str = OUT_MD,
@@ -39,9 +56,11 @@ def generate_report(n: int = 50, do_translate: bool = True,
     ws = wb.active
     _migrate_header(ws)
     header = [c.value for c in ws[1]]
-    col = {name: header.index(name) + 1 for name in
-           ["店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号", "订单状态",
-            "AI生成回复", "AI生成回复(中文)", "状态", "是否已发送"]}
+    required_headers = [
+        "店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号", "订单状态",
+        "AI生成回复", "AI生成回复(中文)", "状态", "是否已发送",
+    ] + [agent_header for agent_header, _, _ in _AGENT_REPORT_FIELDS]
+    col = {name: header.index(name) + 1 for name in required_headers}
     first_row = max(2, start_row) if start_row is not None else max(2, ws.max_row - n + 1)
     if first_row > ws.max_row:
         return result
@@ -81,6 +100,14 @@ def generate_report(n: int = 50, do_translate: bool = True,
     def cell(r, name):
         return r[col[name] - 1]
 
+    def agent_lines(r):
+        if not any(cell(r, header) not in (None, "") for header, _, _ in _AGENT_REPORT_FIELDS):
+            return []
+        lines = ["- **Agent判断**"]
+        for header, label, limit in _AGENT_REPORT_FIELDS:
+            lines.append("  - %s: %s" % (label, _markdown_value(cell(r, header), limit)))
+        return lines
+
     rows = list(ws.iter_rows(min_row=first_row, values_only=True))
     sent = [r for r in rows if cell(r, "是否已发送") in (True, 1, "True")]
     other = [r for r in rows if cell(r, "是否已发送") not in (True, 1, "True")]
@@ -96,10 +123,12 @@ def generate_report(n: int = 50, do_translate: bool = True,
               "- **客户**(中): %s" % (cell(r, "客户消息(中文)") or ""),
               "- **回复**(原): %s" % (cell(r, "AI生成回复") or ""),
               "- **回复**(中): %s" % (cell(r, "AI生成回复(中文)") or "")]
+        L += agent_lines(r)
     L += ["", "---", "## 未发送 (%d 条) — 核对分流是否正确" % len(other)]
     for r in other:
         L.append("- [%s] %s | 客户: %s" % (str(cell(r, "状态"))[:30], cell(r, "店铺名"),
                                           str(cell(r, "客户消息"))[:40]))
+        L += agent_lines(r)
 
     out_path = Path(out_md)
     os.makedirs(out_path.parent or ".", exist_ok=True)

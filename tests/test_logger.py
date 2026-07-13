@@ -1,6 +1,6 @@
 from pathlib import Path
-from core.logger import HEADERS, log_last_row, log_record, log_records
-from openpyxl import load_workbook
+from core.logger import HEADERS, _FIELD_ORDER, log_last_row, log_record, log_records
+from openpyxl import Workbook, load_workbook
 
 def test_log_creates_file_with_headers_and_row(tmp_path):
     xlsx = tmp_path / "logs.xlsx"
@@ -81,3 +81,51 @@ def test_migrate_old_header_inserts_translation_columns(tmp_path):
     oid_col = hdr.index("订单号") + 1
     assert ws.cell(row=2, column=oid_col).value == "oid"
     assert ws.cell(row=2, column=hdr.index("AI生成回复") + 1).value == "Здравствуйте"
+
+
+def test_log_writes_agent_audit_columns_in_append_only_order(tmp_path):
+    xlsx = tmp_path / "logs.xlsx"
+    agent_fields = [
+        "agent_intent", "agent_confidence", "agent_tools", "agent_reason",
+        "agent_reply", "agent_action", "agent_error_category", "agent_latency_ms",
+        "agent_model", "agent_review_result",
+    ]
+    record = {
+        "time": "t", "shop": "s", "conversation_id": "c", "customer_msg": "m",
+        "agent_intent": "查询物流", "agent_confidence": 0.93,
+        "agent_tools": "get_tracking", "agent_reason": "订单正在运输",
+        "agent_reply": "草稿", "agent_action": "manual_review",
+        "agent_error_category": "", "agent_latency_ms": 17,
+        "agent_model": "deepseek-chat", "agent_review_result": "approved",
+    }
+
+    log_record(xlsx, record)
+
+    ws = load_workbook(xlsx).active
+    assert _FIELD_ORDER[-10:] == agent_fields
+    assert [cell.value for cell in ws[1]][-10:] == [
+        "Agent意图", "Agent置信度", "Agent工具", "Agent原因", "Agent草稿",
+        "Agent动作", "Agent错误分类", "Agent耗时(ms)", "Agent模型", "人工结果",
+    ]
+    values = {header: ws.cell(row=2, column=index + 1).value
+              for index, header in enumerate(HEADERS)}
+    assert values["Agent置信度"] == 0.93
+    assert values["Agent原因"] == "订单正在运输"
+    assert values["Agent模型"] == "deepseek-chat"
+
+
+def test_migrate_current_log_appends_missing_agent_columns_without_moving_old_values(tmp_path):
+    xlsx = tmp_path / "logs.xlsx"
+    old_headers = HEADERS[:13]
+    old_row = [f"old-{index}" for index in range(len(old_headers))]
+    wb = Workbook()
+    ws = wb.active
+    ws.append(old_headers)
+    ws.append(old_row)
+    wb.save(xlsx)
+
+    log_record(xlsx, {"time": "new"})
+
+    ws = load_workbook(xlsx).active
+    assert [cell.value for cell in ws[1]] == HEADERS
+    assert [cell.value for cell in ws[2]] == old_row + [None] * 10

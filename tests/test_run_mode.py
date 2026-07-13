@@ -23,6 +23,34 @@ def test_select_run_mode_rejects_conflicting_explicit_flags():
         main.select_run_mode(["--api", "--browser"], {"send": {"auto_send": False}})
 
 
+def test_validate_agent_runtime_rejects_auto_send_when_agent_is_enabled():
+    cfg = {"send": {"auto_send": True}, "agent": {"enabled": True}}
+
+    with pytest.raises(RuntimeError, match="auto_send.*false"):
+        main.validate_agent_runtime(cfg)
+
+
+def test_select_run_mode_rejects_api_when_agent_is_enabled():
+    cfg = {"send": {"auto_send": False}, "agent": {"enabled": True}}
+
+    with pytest.raises(RuntimeError, match="Agent.*--api"):
+        main.select_run_mode(["--api"], cfg)
+
+
+def test_main_validates_agent_runtime_even_when_mode_selection_is_replaced(monkeypatch):
+    cfg = {
+        "send": {"auto_send": True},
+        "agent": {"enabled": True},
+        "site": {"login_url": "https://erp.example.test"},
+    }
+    monkeypatch.setattr(main, "load_config", lambda path: cfg)
+    monkeypatch.setattr(main, "select_run_mode", lambda argv, config: "browser")
+    monkeypatch.setattr(main, "run_loop", lambda config: pytest.fail("runtime validation was skipped"))
+
+    with pytest.raises(RuntimeError, match="auto_send.*false"):
+        main.main([])
+
+
 def test_main_loads_config_once_and_runs_selected_mode_without_starting_services(monkeypatch, tmp_path):
     cfg = {"send": {"auto_send": False}, "site": {"login_url": "http://erp.example.test"}}
     loaded = []

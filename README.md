@@ -53,6 +53,30 @@ send:
 
 首次使用请保持 `false`，检查几轮草稿和日志后，再小批量开启 `true`。
 
+## Agent 人工助手
+
+Agent 默认关闭。第一阶段只能在浏览器人工审核模式运行：它可以读取已裁剪的会话、订单和物流信息，生成草稿，但不能发送消息、修改订单或处理退款。
+
+```yaml
+agent:
+  enabled: true
+  mode: shadow
+send:
+  auto_send: false
+```
+
+- `shadow`：记录 Agent 判断，ERP 仍填入原有规则草稿。
+- `manual`：只有 Agent 草稿通过既有回复校验时才填入输入框，仍须人工点击发送。
+- 启用 Agent 时必须保持 `send.auto_send: false`，也不能使用 `--api`。
+
+启用前先进行离线评估：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\evaluate_agent.py --limit 20
+```
+
+评估结果写入 `data/agent_evaluations/`，不会修改原始日志，也不会发送消息。建议按顺序完成：20 条离线检查、50 条影子观察、100 条人工草稿、500 条指标观察；任何风险会话都继续人工处理。
+
 ## 日志、翻译与报告
 
 - `data/logs.xlsx`：处理日志。

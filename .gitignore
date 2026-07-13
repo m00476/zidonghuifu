@@ -3,6 +3,7 @@
 # 运行产物
 screenshots/
 data/logs.xlsx
+data/agent_evaluations/
 data/*.md
 data/.run.lock
 # 侦察临时产物（截图/dump）

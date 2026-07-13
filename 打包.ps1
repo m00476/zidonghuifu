@@ -35,6 +35,7 @@ $privateEntryPatterns = @(
     '(^|/)\.env$',
     '(^|/)logs\.xlsx$',
     '(^|/)data/.*\.md$',
+    '(^|/)data/agent_evaluations/',
     '(^|/)data/',
     '(^|/)screenshots/',
     '(^|/)\.userdata/',
