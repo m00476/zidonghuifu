@@ -3,6 +3,7 @@ import json
 import pytest
 import requests
 
+import core.agent_client as agent_client
 from core.agent_client import AgentClient, AgentClientError
 
 
@@ -104,4 +105,55 @@ def test_complete_json_sanitizes_invalid_json_response(monkeypatch):
     assert "test-key" not in error
     assert "secret-response" not in error
     assert "system prompt" not in error
+    assert "private customer text" not in error
+
+
+def test_complete_json_sanitizes_recursive_payload(monkeypatch):
+    client = configured_client(monkeypatch, FakeResponse())
+
+    def recursive_dumps(*args, **kwargs):
+        raise RecursionError("payload-recursion")
+
+    monkeypatch.setattr(agent_client.json, "dumps", recursive_dumps)
+
+    with pytest.raises(AgentClientError, match="JSON") as exc_info:
+        client.complete_json("system prompt", {"customer_message": "private customer text"})
+
+    error = str(exc_info.value)
+    assert "RecursionError" not in error
+    assert "payload-recursion" not in error
+    assert "private customer text" not in error
+
+
+def test_complete_json_sanitizes_recursive_response_decode(monkeypatch):
+    class RecursiveResponse(FakeResponse):
+        def json(self):
+            raise RecursionError("secret-response")
+
+    client = configured_client(monkeypatch, RecursiveResponse())
+
+    with pytest.raises(AgentClientError, match="response") as exc_info:
+        client.complete_json("system prompt", {"customer_message": "private customer text"})
+
+    error = str(exc_info.value)
+    assert "RecursionError" not in error
+    assert "secret-response" not in error
+    assert "private customer text" not in error
+
+
+def test_complete_json_sanitizes_recursive_content_json(monkeypatch):
+    client = configured_client(monkeypatch, FakeResponse({"choices": [{"message": {"content": "secret-response"}}]}))
+
+    def recursive_loads(*args, **kwargs):
+        raise RecursionError("content-recursion")
+
+    monkeypatch.setattr(agent_client.json, "loads", recursive_loads)
+
+    with pytest.raises(AgentClientError, match="JSON") as exc_info:
+        client.complete_json("system prompt", {"customer_message": "private customer text"})
+
+    error = str(exc_info.value)
+    assert "RecursionError" not in error
+    assert "content-recursion" not in error
+    assert "secret-response" not in error
     assert "private customer text" not in error

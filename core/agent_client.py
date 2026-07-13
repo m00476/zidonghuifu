@@ -41,7 +41,7 @@ class AgentClient:
             serialized_payload = json.dumps(payload, ensure_ascii=False)
             serialized_payload.encode("utf-8")
             system_prompt.encode("utf-8")
-        except (AttributeError, TypeError, ValueError, UnicodeError):
+        except (AttributeError, TypeError, ValueError, UnicodeError, RecursionError):
             raise AgentClientError("Agent JSON error.") from None
 
         request_payload = {
@@ -79,7 +79,7 @@ class AgentClient:
                 raise TypeError
             content.encode("utf-8")
             return content.strip()
-        except (AttributeError, IndexError, KeyError, TypeError, ValueError, UnicodeError):
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError, UnicodeError, RecursionError):
             raise AgentClientError("Agent response error.") from None
 
     @staticmethod
@@ -89,7 +89,7 @@ class AgentClient:
             content = fenced.group(1)
         try:
             parsed = json.loads(content)
-        except (TypeError, ValueError, UnicodeError):
+        except (TypeError, ValueError, UnicodeError, RecursionError):
             raise AgentClientError("Agent JSON error.") from None
         if not isinstance(parsed, dict):
             raise AgentClientError("Agent JSON object error.")
