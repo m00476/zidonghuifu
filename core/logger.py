@@ -3,11 +3,14 @@ from openpyxl import Workbook, load_workbook
 
 HEADERS = ["处理时间", "店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号",
            "订单状态", "物流状态", "AI生成回复", "AI生成回复(中文)", "风险标记",
-           "状态", "是否已发送"]
+           "状态", "是否已发送", "Agent意图", "Agent置信度", "Agent工具", "Agent原因",
+           "Agent草稿", "Agent动作", "Agent错误分类", "Agent耗时(ms)", "Agent模型", "人工结果"]
 
 _FIELD_ORDER = ["time", "shop", "conversation_id", "customer_msg", "customer_msg_zh",
                 "order_id", "status", "logistics", "ai_reply", "ai_reply_zh",
-                "risk", "state", "sent"]
+                "risk", "state", "sent", "agent_intent", "agent_confidence", "agent_tools",
+                "agent_reason", "agent_reply", "agent_action", "agent_error_category",
+                "agent_latency_ms", "agent_model", "agent_review_result"]
 
 
 def _migrate_header(ws) -> None:
@@ -25,6 +28,11 @@ def _migrate_header(ws) -> None:
             ai = hdr.index("AI生成回复") + 1
             ws.insert_cols(ai + 1)
             ws.cell(row=1, column=ai + 1, value="AI生成回复(中文)")
+    current = [c.value for c in ws[1]]
+    for header in HEADERS[-10:]:
+        if header not in current:
+            ws.cell(row=1, column=ws.max_column + 1, value=header)
+            current.append(header)
 
 
 def log_records(xlsx_path: str | Path, records) -> None:

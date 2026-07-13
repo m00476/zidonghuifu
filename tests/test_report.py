@@ -1,6 +1,6 @@
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
-from core.logger import HEADERS
+from core.logger import HEADERS, _FIELD_ORDER, log_record
 from core.report import generate_report
 from scripts import make_report
 
@@ -110,3 +110,38 @@ def test_generate_report_counts_each_untranslated_cell_and_sanitizes_errors(tmp_
     assert result["translated"] == 0
     assert result["translation_failures"] == 4
     assert result["errors"] == ["translation failed"]
+
+
+def test_generate_report_includes_limited_agent_audit_without_modifying_excel(tmp_path):
+    logs = tmp_path / "logs.xlsx"
+    report = tmp_path / "report.md"
+    long_reason = "r" * 501
+    record = {
+        "time": "time", "shop": "shop", "conversation_id": "id-1",
+        "customer_msg": "customer", "order_id": "order", "status": "sent",
+        "ai_reply": "reply", "sent": True,
+        "agent_intent": "查询物流", "agent_confidence": 0.93,
+        "agent_tools": "get_tracking", "agent_reason": long_reason,
+        "agent_reply": "line one\nline two", "agent_action": "must-not-appear",
+        "agent_error_category": "must-not-appear", "agent_latency_ms": 17,
+        "agent_model": "deepseek-chat", "agent_review_result": "approved",
+    }
+    log_record(logs, record)
+
+    result = generate_report(log_xlsx=logs, out_md=report, do_translate=False)
+
+    content = report.read_text(encoding="utf-8")
+    assert "Agent判断" in content
+    assert "意图: 查询物流" in content
+    assert "置信度: 0.93" in content
+    assert "工具: get_tracking" in content
+    assert "草稿: line one line two" in content
+    assert "人工结果: approved" in content
+    assert "耗时: 17" in content
+    assert "模型: deepseek-chat" in content
+    assert long_reason[:500] in content
+    assert long_reason not in content
+    assert "must-not-appear" not in content
+    ws = load_workbook(logs).active
+    reason_column = [cell.value for cell in ws[1]].index("Agent原因") + 1
+    assert ws.cell(row=2, column=reason_column).value == long_reason
