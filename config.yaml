@@ -53,7 +53,7 @@ deepseek:
   max_retries: 2
   retry_delay_s: 1
 agent:
-  enabled: false
+  enabled: true
   mode: "shadow"
   min_confidence: 0.85
   max_tools_per_run: 4

@@ -30,11 +30,27 @@ _AGENT_REPORT_FIELDS = [
     ("Agent模型", "模型", None),
 ]
 
+_AGENT_REVIEW_OUTCOMES = ("采用", "修改后采用", "未采用")
+
 
 def _markdown_value(value, limit: int | None = None) -> str:
     text = "" if value is None else str(value)
     text = text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
     return text[:limit] if limit is not None else text
+
+
+def _agent_review_summary(rows, review_column: int, intent_column: int) -> tuple[int, dict[str, int]]:
+    """Return the assisted-row count and exact manual-review outcome counts."""
+    counts = {outcome: 0 for outcome in _AGENT_REVIEW_OUTCOMES}
+    assisted_rows = 0
+    for row in rows:
+        if row[intent_column - 1] in (None, ""):
+            continue
+        assisted_rows += 1
+        review_result = row[review_column - 1]
+        if review_result in counts:
+            counts[review_result] += 1
+    return assisted_rows, counts
 
 
 def generate_report(n: int = 50, do_translate: bool = True,
@@ -111,11 +127,22 @@ def generate_report(n: int = 50, do_translate: bool = True,
     rows = list(ws.iter_rows(min_row=first_row, values_only=True))
     sent = [r for r in rows if cell(r, "是否已发送") in (True, 1, "True")]
     other = [r for r in rows if cell(r, "是否已发送") not in (True, 1, "True")]
+    assisted_rows, review_counts = _agent_review_summary(
+        rows, col["人工结果"], col["Agent意图"],
+    )
 
     L = ["# 发送结果报告", "",
          "生成时间: %s" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
          "统计范围: 最近 %d 行  |  已发送 %d 条  |  未发送 %d 条" % (len(rows), len(sent), len(other)),
-         "", "---", "## 已发送 (%d 条) — 核对回复是否得体" % len(sent)]
+         ""]
+    if assisted_rows:
+        L += ["---", "## Agent 审核统计",
+              "- Agent 协助记录: %d 条" % assisted_rows,
+              "- 采用: %d" % review_counts["采用"],
+              "- 修改后采用: %d" % review_counts["修改后采用"],
+              "- 未采用: %d" % review_counts["未采用"],
+              ""]
+    L += ["---", "## 已发送 (%d 条) — 核对回复是否得体" % len(sent)]
     for i, r in enumerate(sent, 1):
         L += ["", "### %d. %s  会话 %s" % (i, cell(r, "店铺名"), str(cell(r, "会话ID"))[:8]),
               "- **订单**: %s  状态: %s" % (cell(r, "订单号"), cell(r, "订单状态")),

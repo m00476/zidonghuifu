@@ -57,14 +57,22 @@ def test_config_defaults_to_manual_review_before_send():
     assert cfg["account"]["password_env"] == "ERP_PASSWORD"
 
 
-def test_config_has_disabled_agent_assistant_defaults():
+def test_config_has_enabled_agent_assistant_defaults():
     cfg = load_config("config.yaml")
 
     assert cfg["agent"] == {
-        "enabled": False,
+        "enabled": True,
         "mode": "shadow",
         "min_confidence": 0.85,
         "max_tools_per_run": 4,
         "context_messages": 10,
         "fallback_to_rules": True,
     }
+
+
+def test_config_enables_agent_shadow_mode_with_manual_send_only():
+    cfg = load_config("config.yaml")
+
+    assert cfg["agent"]["enabled"] is True
+    assert cfg["agent"]["mode"] == "shadow"
+    assert cfg["send"]["auto_send"] is False
