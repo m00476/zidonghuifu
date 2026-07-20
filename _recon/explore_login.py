@@ -1,4 +1,5 @@
 """临时探测脚本：自动登录(含ddddocr验证码)并抓取内部DOM。仅侦察用。"""
+import os
 import json, base64
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -7,10 +8,22 @@ import ddddocr
 OUT = Path(__file__).parent
 USERDATA = OUT.parent / ".userdata"
 URL = "http://180.167.156.35:7071/#/ozon/message"
-ACCOUNT = "许丹"
-PASSWORD = "miejue1026"
 
 ocr = ddddocr.DdddOcr(show_ad=False)
+
+
+
+def credentials():
+    account = os.getenv("ERP_USERNAME")
+    password = os.getenv("ERP_PASSWORD")
+    missing = [
+        name
+        for name, value in (("ERP_USERNAME", account), ("ERP_PASSWORD", password))
+        if not value
+    ]
+    if missing:
+        raise RuntimeError("Missing required environment variables: " + ", ".join(missing))
+    return account, password
 
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(
@@ -24,8 +37,9 @@ with sync_playwright() as p:
     logged_in = page.locator("input[type=password]").count() == 0
 
     if not logged_in:
-        page.fill("input[type=text] >> nth=0", ACCOUNT)
-        page.fill("input[type=password]", PASSWORD)
+        account, password = credentials()
+        page.fill("input[type=text] >> nth=0", account)
+        page.fill("input[type=password]", password)
         # 找验证码图片：取页面所有img，挑尺寸像验证码的
         imgs = page.locator("img")
         cap_img = None

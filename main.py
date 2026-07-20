@@ -170,12 +170,12 @@ def run_loop_api(cfg):
     report_result = None
     status = "异常"
     started_at = time.strftime("%Y-%m-%d %H:%M:%S")
-    user, pw = resolve_account_credentials(cfg)
-    p = urlparse(cfg["site"]["login_url"])
-    site = f"{p.scheme}://{p.netloc}"
-    token = erp_api.login(site, user, pw)
-    api = erp_api.ErpApi(f"{site}/shopeeApi/ozon", token, user)
     try:
+        user, pw = resolve_account_credentials(cfg)
+        p = urlparse(cfg["site"]["login_url"])
+        site = f"{p.scheme}://{p.netloc}"
+        token = erp_api.login(site, user, pw)
+        api = erp_api.ErpApi(f"{site}/shopeeApi/ozon", token, user)
         summary = store_navigator.process_all_api(api, cfg, records.append)
         print("LOOP DONE(API):", summary)
         status = "完成"
