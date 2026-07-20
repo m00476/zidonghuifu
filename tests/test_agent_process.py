@@ -215,6 +215,7 @@ def test_risk_message_bypasses_agent_and_keeps_empty_agent_audit(monkeypatch):
 def test_disabled_agent_keeps_existing_rule_draft_path(monkeypatch):
     cfg = copy.deepcopy(CFG)
     cfg["send"]["auto_send"] = False
+    cfg["agent"]["enabled"] = False
     monkeypatch.setattr(
         store_navigator,
         "_run_agent",

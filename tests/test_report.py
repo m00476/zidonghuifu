@@ -145,3 +145,39 @@ def test_generate_report_includes_limited_agent_audit_without_modifying_excel(tm
     ws = load_workbook(logs).active
     reason_column = [cell.value for cell in ws[1]].index("Agent原因") + 1
     assert ws.cell(row=2, column=reason_column).value == long_reason
+
+
+def test_generate_report_counts_exact_agent_review_outcomes(tmp_path):
+    logs = tmp_path / "logs.xlsx"
+    report = tmp_path / "report.md"
+    review_results = ["采用", "修改后采用", "未采用", "待确认"]
+    for index, review_result in enumerate(review_results, 1):
+        log_record(logs, {
+            "time": "time", "shop": "shop", "conversation_id": f"id-{index}",
+            "customer_msg": "customer", "order_id": "order", "status": "sent",
+            "ai_reply": "reply", "sent": True, "agent_intent": "查询物流",
+            "agent_review_result": review_result,
+        })
+
+    generate_report(log_xlsx=logs, out_md=report, do_translate=False)
+
+    content = report.read_text(encoding="utf-8")
+    review_summary = content.split("## Agent 审核统计", 1)[1].split("---", 1)[0]
+    assert "采用: 1" in review_summary
+    assert "修改后采用: 1" in review_summary
+    assert "未采用: 1" in review_summary
+    assert "待确认" not in review_summary
+
+
+def test_generate_report_hides_review_summary_without_agent_assistance(tmp_path):
+    logs = tmp_path / "logs.xlsx"
+    report = tmp_path / "report.md"
+    log_record(logs, {
+        "time": "time", "shop": "shop", "conversation_id": "id-1",
+        "customer_msg": "customer", "order_id": "order", "status": "sent",
+        "ai_reply": "reply", "sent": True,
+    })
+
+    generate_report(log_xlsx=logs, out_md=report, do_translate=False)
+
+    assert "## Agent 审核统计" not in report.read_text(encoding="utf-8")
