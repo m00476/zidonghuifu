@@ -74,6 +74,30 @@ def test_api_loop_reports_and_propagates_batch_log_flush_failure(monkeypatch, ca
     assert "batch log flush failed" in capsys.readouterr().out.lower()
 
 
+def test_api_initialization_failure_writes_error_daily_report(monkeypatch):
+    monkeypatch.setattr(main, "log_last_row", lambda path: 1)
+    monkeypatch.setattr(
+        config_loader,
+        "resolve_account_credentials",
+        lambda cfg: (_ for _ in ()).throw(RuntimeError("credentials missing")),
+    )
+    monkeypatch.setattr(main, "log_records", lambda path, records: None)
+    monkeypatch.setattr(main, "_auto_report", lambda summary, start_row: None)
+    written = {}
+
+    def fake_write_run_report(path, **kwargs):
+        written["path"] = path
+        written.update(kwargs)
+
+    monkeypatch.setattr(main, "write_run_report", fake_write_run_report)
+
+    with pytest.raises(RuntimeError, match="credentials missing"):
+        main.run_loop_api({"site": {"login_url": "https://example.test"}})
+
+    assert written["status"] == "异常"
+    assert written["mode"] == "api"
+
+
 def test_auto_report_prints_structured_report_counts_and_errors(monkeypatch, capsys):
     fake_report = types.SimpleNamespace(generate_report=lambda **kwargs: {
         "path": "data/report.md",
