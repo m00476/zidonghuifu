@@ -1,6 +1,7 @@
 from pathlib import Path
 from core.logger import HEADERS, _FIELD_ORDER, log_last_row, log_record, log_records
 from openpyxl import Workbook, load_workbook
+from openpyxl.utils import get_column_letter
 
 def test_log_creates_file_with_headers_and_row(tmp_path):
     xlsx = tmp_path / "logs.xlsx"
@@ -56,6 +57,23 @@ def test_log_includes_translation_columns(tmp_path):
     row = {hdr[i]: ws.cell(row=2, column=i + 1).value for i in range(len(hdr))}
     assert row["客户消息(中文)"] == "你好"
     assert row["AI生成回复(中文)"] == "您好"
+
+
+def test_log_adds_agent_review_dropdown_to_full_column(tmp_path):
+    xlsx = tmp_path / "logs.xlsx"
+
+    log_record(xlsx, {"time": "t", "shop": "s", "conversation_id": "c"})
+    log_record(xlsx, {"time": "t2", "shop": "s", "conversation_id": "c2"})
+
+    ws = load_workbook(xlsx).active
+    validations = list(ws.data_validations.dataValidation)
+    assert len(validations) == 1
+    validation = validations[0]
+    assert validation.type == "list"
+    review_column = HEADERS.index("人工结果") + 1
+    column_letter = get_column_letter(review_column)
+    assert validation.sqref == f"{column_letter}2:{column_letter}1048576"
+    assert validation.formula1 == '"采用,修改后采用,未采用"'
 
 
 def test_migrate_old_header_inserts_translation_columns(tmp_path):
