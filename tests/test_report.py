@@ -206,3 +206,52 @@ def test_generate_report_hides_review_summary_without_agent_assistance(tmp_path)
     generate_report(log_xlsx=logs, out_md=report, do_translate=False)
 
     assert "## Agent 审核统计" not in report.read_text(encoding="utf-8")
+
+
+def test_generate_report_lists_feedback_reasons_and_low_adoption_intents(tmp_path):
+    logs = tmp_path / "logs.xlsx"
+    report = tmp_path / "report.md"
+    records = [
+        ("查询物流", "采用", None),
+        ("查询物流", "修改后采用", "信息不准确"),
+        ("查询物流", "未采用", "理解错误"),
+        ("退款咨询", "未采用", "承诺不合规"),
+        ("退款咨询", "待确认", "信息不准确"),
+    ]
+    for index, (intent, review_result, reason) in enumerate(records, 1):
+        log_record(logs, {
+            "time": "time", "shop": "shop", "conversation_id": f"id-{index}",
+            "customer_msg": "customer", "order_id": "order", "status": "sent",
+            "ai_reply": "reply", "sent": True, "agent_intent": intent,
+            "agent_review_result": review_result, "agent_review_reason": reason,
+        })
+
+    generate_report(log_xlsx=logs, out_md=report, do_translate=False)
+
+    content = report.read_text(encoding="utf-8")
+    assert "## Agent 改进建议" in content
+    assert "| 原因 | 次数 | 占比 |" in content
+    assert "| 信息不准确 | 1 | 33.3% |" in content
+    assert "| 理解错误 | 1 | 33.3% |" in content
+    assert "| 承诺不合规 | 1 | 33.3% |" in content
+    assert "| 查询物流 | 66.7% | 信息不准确 |" in content
+    assert "退款咨询 |" not in content.split("## Agent 改进建议", 1)[1]
+
+
+def test_generate_report_marks_when_no_intent_needs_improvement(tmp_path):
+    logs = tmp_path / "logs.xlsx"
+    report = tmp_path / "report.md"
+    for index in range(1, 4):
+        log_record(logs, {
+            "time": "time", "shop": "shop", "conversation_id": f"id-{index}",
+            "customer_msg": "customer", "order_id": "order", "status": "sent",
+            "ai_reply": "reply", "sent": True, "agent_intent": "查询物流",
+            "agent_review_result": "采用",
+        })
+
+    generate_report(log_xlsx=logs, out_md=report, do_translate=False)
+
+    content = report.read_text(encoding="utf-8")
+    improvement_section = content.split("## Agent 改进建议", 1)[1]
+    assert "当前没有需要优先改进的意图" in improvement_section
+    assert "| 意图 | 采纳率 | 主要原因 |" not in improvement_section

@@ -31,6 +31,8 @@ _AGENT_REPORT_FIELDS = [
 ]
 
 _AGENT_REVIEW_OUTCOMES = ("采用", "修改后采用", "未采用")
+_AGENT_FEEDBACK_OUTCOMES = ("修改后采用", "未采用")
+_AGENT_FEEDBACK_REASONS = ("信息不准确", "语气不合适", "承诺不合规", "理解错误", "内容不完整", "其他")
 
 
 def _markdown_value(value, limit: int | None = None) -> str:
@@ -75,6 +77,23 @@ def _agent_review_by_intent(rows, review_column: int, intent_column: int) -> dic
     return grouped
 
 
+def _agent_feedback_reasons(rows, review_column: int, intent_column: int,
+                            reason_column: int) -> tuple[dict[str, int], dict[str, dict[str, int]]]:
+    """Count exact feedback reasons for reviewed Agent-assisted rows."""
+    totals = {reason: 0 for reason in _AGENT_FEEDBACK_REASONS}
+    by_intent = {}
+    for row in rows:
+        intent = _agent_intent(row[intent_column - 1])
+        if not intent or row[review_column - 1] not in _AGENT_FEEDBACK_OUTCOMES:
+            continue
+        reason = row[reason_column - 1]
+        if reason not in totals:
+            continue
+        totals[reason] += 1
+        by_intent.setdefault(intent, {item: 0 for item in _AGENT_FEEDBACK_REASONS})[reason] += 1
+    return totals, by_intent
+
+
 def generate_report(n: int = 50, do_translate: bool = True,
                     log_xlsx: str = LOG_XLSX, out_md: str = OUT_MD,
                     start_row: int | None = None,
@@ -97,6 +116,7 @@ def generate_report(n: int = 50, do_translate: bool = True,
     required_headers = [
         "店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号", "订单状态",
         "AI生成回复", "AI生成回复(中文)", "状态", "是否已发送",
+        "未采用原因", "人工备注",
     ] + [agent_header for agent_header, _, _ in _AGENT_REPORT_FIELDS]
     col = {name: header.index(name) + 1 for name in required_headers}
     first_row = max(2, start_row) if start_row is not None else max(2, ws.max_row - n + 1)
@@ -155,6 +175,9 @@ def generate_report(n: int = 50, do_translate: bool = True,
     review_by_intent = _agent_review_by_intent(
         rows, col["人工结果"], col["Agent意图"],
     )
+    feedback_reason_counts, feedback_reasons_by_intent = _agent_feedback_reasons(
+        rows, col["人工结果"], col["Agent意图"], col["未采用原因"],
+    )
 
     L = ["# 发送结果报告", "",
          "生成时间: %s" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -183,8 +206,43 @@ def generate_report(n: int = 50, do_translate: bool = True,
                 summary["未采用"],
                 adoption_rate,
             ))
-        L += [
-              ""]
+        L += [""]
+        L += ["## Agent 改进建议", "", "### 常见反馈原因"]
+        feedback_total = sum(feedback_reason_counts.values())
+        if feedback_total:
+            L += ["| 原因 | 次数 | 占比 |", "| --- | ---: | ---: |"]
+            for reason, count in sorted(feedback_reason_counts.items(), key=lambda item: (-item[1], item[0])):
+                if count:
+                    L.append("| %s | %d | %.1f%% |" % (reason, count, count / feedback_total * 100))
+        else:
+            L.append("- 暂无可统计的反馈原因")
+
+        L += ["", "### 优先改进意图"]
+        low_adoption_rows = []
+        for intent in sorted(review_by_intent):
+            summary = review_by_intent[intent]
+            valid_outcomes = sum(summary[outcome] for outcome in _AGENT_REVIEW_OUTCOMES)
+            if valid_outcomes < 3:
+                continue
+            adoption_rate = (summary["采用"] + summary["修改后采用"]) / valid_outcomes * 100
+            if adoption_rate >= 70:
+                continue
+            reasons = feedback_reasons_by_intent.get(intent, {})
+            main_reason = "-" if not reasons else min(
+                reasons, key=lambda reason: (-reasons[reason], reason),
+            )
+            low_adoption_rows.append((intent, adoption_rate, main_reason))
+        if low_adoption_rows:
+            L += ["| 意图 | 采纳率 | 主要原因 |", "| --- | ---: | --- |"]
+            for intent, adoption_rate, main_reason in low_adoption_rows:
+                L.append("| %s | %.1f%% | %s |" % (
+                    _markdown_value(intent).replace("|", "\\|"),
+                    adoption_rate,
+                    _markdown_value(main_reason).replace("|", "\\|"),
+                ))
+        else:
+            L += ["当前没有需要优先改进的意图"]
+        L += [""]
     L += ["---", "## 已发送 (%d 条) — 核对回复是否得体" % len(sent)]
     for i, r in enumerate(sent, 1):
         L += ["", "### %d. %s  会话 %s" % (i, cell(r, "店铺名"), str(cell(r, "会话ID"))[:8]),
