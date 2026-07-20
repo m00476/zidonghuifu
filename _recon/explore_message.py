@@ -1,4 +1,5 @@
 """临时探测：登录后立即进Ozon消息页dump结构(单次运行,不依赖持久化)。"""
+import os
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -7,16 +8,31 @@ import ddddocr
 OUT = Path(__file__).parent
 USERDATA = OUT.parent / ".userdata"
 URL = "http://180.167.156.35:7071/#/ozon/message"
-ACCOUNT, PASSWORD = "许丹", "miejue1026"
+
 ocr = ddddocr.DdddOcr(show_ad=False)
+
+
+
+def credentials():
+    account = os.getenv("ERP_USERNAME")
+    password = os.getenv("ERP_PASSWORD")
+    missing = [
+        name
+        for name, value in (("ERP_USERNAME", account), ("ERP_PASSWORD", password))
+        if not value
+    ]
+    if missing:
+        raise RuntimeError("Missing required environment variables: " + ", ".join(missing))
+    return account, password
 
 def login(page):
     page.goto("http://180.167.156.35:7071/#/", wait_until="networkidle", timeout=30000)
     page.wait_for_timeout(1500)
     if page.locator("input[type=password]").count() == 0:
         return
-    page.fill("input[type=text] >> nth=0", ACCOUNT)
-    page.fill("input[type=password]", PASSWORD)
+    account, password = credentials()
+    page.fill("input[type=text] >> nth=0", account)
+    page.fill("input[type=password]", password)
     imgs = page.locator("img")
     cap = imgs.last
     for i in range(imgs.count()):
