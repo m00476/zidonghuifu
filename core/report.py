@@ -166,7 +166,7 @@ def generate_report(n: int = 50, do_translate: bool = True,
               "- 采用: %d" % review_counts["采用"],
               "- 修改后采用: %d" % review_counts["修改后采用"],
               "- 未采用: %d" % review_counts["未采用"],
-              "",
+              "", "## Agent 意图审核统计",
               "| 意图 | 协助记录 | 采用 | 修改后采用 | 未采用 | 采纳率 |",
               "| --- | ---: | ---: | ---: | ---: | ---: |"]
         for intent in sorted(review_by_intent):
