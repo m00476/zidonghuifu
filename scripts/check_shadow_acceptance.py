@@ -47,7 +47,7 @@ def _valid_start_date(path: Path):
 
     started_at = _parse_time(fields["开始时间"])
     ended_at = _parse_time(fields["结束时间"])
-    if started_at is None or ended_at is None:
+    if started_at is None or ended_at is None or ended_at <= started_at:
         return None
     return started_at.date()
 

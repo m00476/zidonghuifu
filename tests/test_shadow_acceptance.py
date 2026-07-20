@@ -32,10 +32,11 @@ def write_seven_day_history(history_dir):
     first_day = datetime(2026, 7, 14, 9, 0, 0)
     for offset in range(7):
         started_at = first_day + timedelta(days=offset)
-        write_report(history_dir, f"report-{offset}.md", started_at)
+        mode = "api" if offset == 3 else "browser"
+        write_report(history_dir, f"report-{offset}.md", started_at, mode=mode)
 
 
-def test_evaluate_passes_with_seven_consecutive_valid_days(tmp_path):
+def test_evaluate_passes_with_seven_consecutive_valid_days_including_api(tmp_path):
     history_dir = tmp_path / "run_history"
     write_seven_day_history(history_dir)
 
@@ -97,6 +98,23 @@ def test_evaluate_counts_exception_report_as_invalid(tmp_path):
     assert result["passed"] is False
     assert result["invalid_count"] == 1
     assert result["missing_dates"] == ["2026-07-13"]
+
+
+def test_evaluate_rejects_report_ending_before_it_starts(tmp_path):
+    history_dir = tmp_path / "run_history"
+    started_at = datetime(2026, 7, 20, 9, 0, 0)
+    write_report(
+        history_dir,
+        "invalid-time-order.md",
+        started_at,
+        ended_at=started_at - timedelta(seconds=1),
+    )
+
+    result = check_shadow_acceptance.evaluate(history_dir, valid_config())
+
+    assert result["passed"] is False
+    assert result["dates"] == []
+    assert result["invalid_count"] == 1
 
 
 @pytest.mark.parametrize(
