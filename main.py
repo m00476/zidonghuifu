@@ -10,10 +10,12 @@ from core.run_lock import RunLock
 from core.browser import BrowserSession
 from core.message_reader import MessageReader
 from core.logger import log_last_row, log_record, log_records
+from core.run_report import write_run_report
 from core import store_navigator
 from core import sender as sender_mod
 
 LOG_XLSX = "data/logs.xlsx"
+RUN_DAILY_REPORT = "data/运行日报.md"
 
 
 def validate_agent_runtime(cfg, argv=None):
@@ -111,6 +113,9 @@ def run_loop(cfg):
     records = []
     start_row = log_last_row(LOG_XLSX) + 1
     summary = None
+    report_result = None
+    status = "异常"
+    started_at = time.strftime("%Y-%m-%d %H:%M:%S")
     session = BrowserSession(cfg).start()
     try:
         if not session.login():
@@ -121,6 +126,7 @@ def run_loop(cfg):
         reader = MessageReader(session.page, cfg)
         summary = store_navigator.process_all(session, reader, cfg, records.append)
         print("LOOP DONE:", summary)
+        status = "完成"
         return summary
     except Exception:
         traceback.print_exc()
@@ -130,10 +136,18 @@ def run_loop(cfg):
             try:
                 log_records(LOG_XLSX, records)
             except Exception as e:
+                status = "异常"
                 print(f"ERROR: batch log flush failed: {e}")
                 raise
-            _auto_report(summary, start_row)
+            report_result = _auto_report(summary, start_row)
         finally:
+            _write_daily_report(
+                status=status,
+                mode="browser",
+                started_at=started_at,
+                summary=summary,
+                report_result=report_result,
+            )
             try:
                 if sys.stdin.isatty():
                     input("处理完成，回车关闭浏览器...")
@@ -153,6 +167,9 @@ def run_loop_api(cfg):
     records = []
     start_row = log_last_row(LOG_XLSX) + 1
     summary = None
+    report_result = None
+    status = "异常"
+    started_at = time.strftime("%Y-%m-%d %H:%M:%S")
     user, pw = resolve_account_credentials(cfg)
     p = urlparse(cfg["site"]["login_url"])
     site = f"{p.scheme}://{p.netloc}"
@@ -161,14 +178,25 @@ def run_loop_api(cfg):
     try:
         summary = store_navigator.process_all_api(api, cfg, records.append)
         print("LOOP DONE(API):", summary)
+        status = "完成"
         return summary
     finally:
         try:
-            log_records(LOG_XLSX, records)
-        except Exception as e:
-            print(f"ERROR: batch log flush failed: {e}")
-            raise
-        _auto_report(summary, start_row)
+            try:
+                log_records(LOG_XLSX, records)
+            except Exception as e:
+                status = "异常"
+                print(f"ERROR: batch log flush failed: {e}")
+                raise
+            report_result = _auto_report(summary, start_row)
+        finally:
+            _write_daily_report(
+                status=status,
+                mode="api",
+                started_at=started_at,
+                summary=summary,
+                report_result=report_result,
+            )
 
 
 def _auto_report(summary, start_row):
@@ -185,8 +213,25 @@ def _auto_report(summary, start_row):
         )
         for error in result["errors"]:
             print(f"报告错误: {error}")
+        return result
     except Exception as e:
         print(f"(报告生成跳过: {e})")
+
+
+def _write_daily_report(*, status, mode, started_at, summary, report_result):
+    """Best-effort local daily report that cannot replace the original failure."""
+    try:
+        write_run_report(
+            RUN_DAILY_REPORT,
+            status=status,
+            mode=mode,
+            started_at=started_at,
+            ended_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+            summary=summary,
+            report_result=report_result,
+        )
+    except Exception as e:
+        print(f"(日报生成跳过: {e})")
 
 
 def select_run_mode(argv, cfg):
