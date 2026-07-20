@@ -16,24 +16,35 @@ _FIELD_ORDER = ["time", "shop", "conversation_id", "customer_msg", "customer_msg
 
 _AGENT_REVIEW_HEADER = "人工结果"
 _AGENT_REVIEW_FORMULA = '"采用,修改后采用,未采用"'
+_AGENT_REVIEW_REASON_HEADER = "未采用原因"
+_AGENT_REVIEW_REASON_FORMULA = '"信息不准确,语气不合适,承诺不合规,理解错误,内容不完整,其他"'
+_LEGACY_HEADERS_COUNT = 13
+
+HEADERS.extend([_AGENT_REVIEW_REASON_HEADER, "人工备注"])
+_FIELD_ORDER.extend(["agent_review_reason", "agent_review_note"])
 
 
-def _ensure_agent_review_validation(ws) -> None:
+def _ensure_list_validation(ws, header: str, formula: str) -> None:
     try:
-        review_column = [cell.value for cell in ws[1]].index(_AGENT_REVIEW_HEADER) + 1
+        column = [cell.value for cell in ws[1]].index(header) + 1
     except ValueError:
         return
 
-    column_letter = get_column_letter(review_column)
+    column_letter = get_column_letter(column)
     expected_range = f"{column_letter}2:{column_letter}1048576"
     for validation in ws.data_validations.dataValidation:
-        if (validation.type == "list" and validation.formula1 == _AGENT_REVIEW_FORMULA
+        if (validation.type == "list" and validation.formula1 == formula
                 and str(validation.sqref) == expected_range):
             return
 
-    validation = DataValidation(type="list", formula1=_AGENT_REVIEW_FORMULA, allow_blank=True)
+    validation = DataValidation(type="list", formula1=formula, allow_blank=True)
     validation.add(expected_range)
     ws.add_data_validation(validation)
+
+
+def _ensure_agent_review_validation(ws) -> None:
+    _ensure_list_validation(ws, _AGENT_REVIEW_HEADER, _AGENT_REVIEW_FORMULA)
+    _ensure_list_validation(ws, _AGENT_REVIEW_REASON_HEADER, _AGENT_REVIEW_REASON_FORMULA)
 
 
 def _migrate_header(ws) -> None:
@@ -53,7 +64,7 @@ def _migrate_header(ws) -> None:
             ws.insert_cols(ai + 1)
             ws.cell(row=1, column=ai + 1, value="AI生成回复(中文)")
     current = [c.value for c in ws[1]]
-    for header in HEADERS[-10:]:
+    for header in HEADERS[_LEGACY_HEADERS_COUNT:]:
         if header not in current:
             ws.cell(row=1, column=ws.max_column + 1, value=header)
             current.append(header)

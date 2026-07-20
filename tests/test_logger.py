@@ -67,13 +67,39 @@ def test_log_adds_agent_review_dropdown_to_full_column(tmp_path):
 
     ws = load_workbook(xlsx).active
     validations = list(ws.data_validations.dataValidation)
-    assert len(validations) == 1
-    validation = validations[0]
+    validation = next(
+        validation for validation in validations
+        if validation.formula1 == '"采用,修改后采用,未采用"'
+    )
     assert validation.type == "list"
     review_column = HEADERS.index("人工结果") + 1
     column_letter = get_column_letter(review_column)
     assert validation.sqref == f"{column_letter}2:{column_letter}1048576"
     assert validation.formula1 == '"采用,修改后采用,未采用"'
+
+
+def test_log_adds_feedback_columns_and_reason_dropdown_without_duplicates(tmp_path):
+    xlsx = tmp_path / "logs.xlsx"
+
+    log_record(xlsx, {"time": "t", "shop": "s", "conversation_id": "c"})
+    log_record(xlsx, {"time": "t2", "shop": "s", "conversation_id": "c2"})
+
+    ws = load_workbook(xlsx).active
+    assert HEADERS[-3:] == ["人工结果", "未采用原因", "人工备注"]
+    assert _FIELD_ORDER[-3:] == [
+        "agent_review_result", "agent_review_reason", "agent_review_note",
+    ]
+    assert [cell.value for cell in ws[1]][-3:] == HEADERS[-3:]
+
+    validations = [
+        validation for validation in ws.data_validations.dataValidation
+        if validation.formula1 == '"信息不准确,语气不合适,承诺不合规,理解错误,内容不完整,其他"'
+    ]
+    assert len(validations) == 1
+    reason_column = HEADERS.index("未采用原因") + 1
+    column_letter = get_column_letter(reason_column)
+    assert validations[0].type == "list"
+    assert validations[0].sqref == f"{column_letter}2:{column_letter}1048576"
 
 
 def test_migrate_old_header_inserts_translation_columns(tmp_path):
@@ -106,7 +132,7 @@ def test_log_writes_agent_audit_columns_in_append_only_order(tmp_path):
     agent_fields = [
         "agent_intent", "agent_confidence", "agent_tools", "agent_reason",
         "agent_reply", "agent_action", "agent_error_category", "agent_latency_ms",
-        "agent_model", "agent_review_result",
+        "agent_model", "agent_review_result", "agent_review_reason", "agent_review_note",
     ]
     record = {
         "time": "t", "shop": "s", "conversation_id": "c", "customer_msg": "m",
@@ -120,10 +146,11 @@ def test_log_writes_agent_audit_columns_in_append_only_order(tmp_path):
     log_record(xlsx, record)
 
     ws = load_workbook(xlsx).active
-    assert _FIELD_ORDER[-10:] == agent_fields
-    assert [cell.value for cell in ws[1]][-10:] == [
+    assert _FIELD_ORDER[-12:] == agent_fields
+    assert [cell.value for cell in ws[1]][-12:] == [
         "Agent意图", "Agent置信度", "Agent工具", "Agent原因", "Agent草稿",
         "Agent动作", "Agent错误分类", "Agent耗时(ms)", "Agent模型", "人工结果",
+        "未采用原因", "人工备注",
     ]
     values = {header: ws.cell(row=2, column=index + 1).value
               for index, header in enumerate(HEADERS)}
@@ -146,4 +173,4 @@ def test_migrate_current_log_appends_missing_agent_columns_without_moving_old_va
 
     ws = load_workbook(xlsx).active
     assert [cell.value for cell in ws[1]] == HEADERS
-    assert [cell.value for cell in ws[2]] == old_row + [None] * 10
+    assert [cell.value for cell in ws[2]] == old_row + [None] * (len(HEADERS) - len(old_headers))
