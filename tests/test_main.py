@@ -145,6 +145,66 @@ def test_browser_loop_writes_daily_report_after_normal_run(monkeypatch):
     assert written["report_result"] == {"rows": 2}
 
 
+def test_daily_report_archives_successful_report_with_shared_end_time(monkeypatch):
+    written = {}
+    archived = {}
+
+    def fake_write_run_report(path, **kwargs):
+        written["path"] = path
+        written.update(kwargs)
+
+    def fake_archive_run_report(report_path, history_dir, ended_at):
+        archived["report_path"] = report_path
+        archived["history_dir"] = history_dir
+        archived["ended_at"] = ended_at
+
+    calls = []
+
+    def fake_strftime(format_string):
+        calls.append(format_string)
+        return "2026-07-20 12:34:56"
+
+    monkeypatch.setattr(main, "write_run_report", fake_write_run_report)
+    monkeypatch.setattr(main, "archive_run_report", fake_archive_run_report)
+    monkeypatch.setattr(main.time, "strftime", fake_strftime)
+
+    main._write_daily_report(
+        status="完成",
+        mode="api",
+        started_at="2026-07-20 12:00:00",
+        summary={"sent": 1},
+        report_result={"rows": 1},
+    )
+
+    assert written["path"] == main.RUN_DAILY_REPORT
+    assert written["ended_at"] == "2026-07-20 12:34:56"
+    assert archived == {
+        "report_path": main.RUN_DAILY_REPORT,
+        "history_dir": main.RUN_HISTORY_DIR,
+        "ended_at": written["ended_at"],
+    }
+    assert calls == ["%Y-%m-%d %H:%M:%S"]
+
+
+def test_daily_report_ignores_archive_failure(monkeypatch, capsys):
+    monkeypatch.setattr(main, "write_run_report", lambda path, **kwargs: None)
+    monkeypatch.setattr(
+        main,
+        "archive_run_report",
+        lambda report_path, history_dir, ended_at: (_ for _ in ()).throw(OSError("history disk full")),
+    )
+
+    main._write_daily_report(
+        status="完成",
+        mode="browser",
+        started_at="2026-07-20 12:00:00",
+        summary=None,
+        report_result=None,
+    )
+
+    assert "历史日报归档跳过: history disk full" in capsys.readouterr().out
+
+
 def test_api_loop_preserves_runtime_exception_when_daily_report_write_fails(monkeypatch, capsys):
     fake_erp_api = types.SimpleNamespace(
         login=lambda site, user, password: "token",
