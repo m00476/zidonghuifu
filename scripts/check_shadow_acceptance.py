@@ -101,7 +101,7 @@ def evaluate(history_dir: str | Path, config: dict) -> dict:
 
     config_errors = _config_errors(config)
     return {
-        "passed": streak_days >= 7 and not config_errors,
+        "passed": streak_days >= 7 and invalid_count == 0 and not config_errors,
         "dates": [day.isoformat() for day in dates],
         "streak_days": streak_days,
         "missing_dates": missing_dates,

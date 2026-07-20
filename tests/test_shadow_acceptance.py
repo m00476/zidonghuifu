@@ -73,6 +73,18 @@ def test_evaluate_counts_duplicate_runs_on_one_date_once(tmp_path):
     assert result["invalid_count"] == 0
 
 
+def test_evaluate_fails_with_seven_valid_days_and_an_abnormal_report(tmp_path):
+    history_dir = tmp_path / "run_history"
+    write_seven_day_history(history_dir)
+    write_report(history_dir, "abnormal.md", datetime(2026, 7, 20, 15, 0, 0), result="异常")
+
+    result = check_shadow_acceptance.evaluate(history_dir, valid_config())
+
+    assert result["passed"] is False
+    assert result["streak_days"] == 7
+    assert result["invalid_count"] == 1
+
+
 def test_evaluate_reports_a_missing_date_in_the_recent_window(tmp_path):
     history_dir = tmp_path / "run_history"
     first_day = datetime(2026, 7, 14, 9, 0, 0)
