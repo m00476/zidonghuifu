@@ -188,6 +188,7 @@ def test_generate_report_groups_agent_review_by_intent(tmp_path):
     generate_report(log_xlsx=logs, out_md=report, do_translate=False)
 
     content = report.read_text(encoding="utf-8")
+    assert "## Agent 意图审核统计" in content
     assert "| 意图 | 协助记录 | 采用 | 修改后采用 | 未采用 | 采纳率 |" in content
     assert "| 取消订单 | 1 | 0 | 0 | 0 | - |" in content
     assert "| 查询物流 | 3 | 1 | 1 | 1 | 66.7% |" in content
