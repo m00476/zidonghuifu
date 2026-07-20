@@ -169,6 +169,30 @@ def test_generate_report_counts_exact_agent_review_outcomes(tmp_path):
     assert "待确认" not in review_summary
 
 
+def test_generate_report_groups_agent_review_by_intent(tmp_path):
+    logs = tmp_path / "logs.xlsx"
+    report = tmp_path / "report.md"
+    for index, (intent, review_result) in enumerate([
+        ("查询物流", "采用"),
+        ("查询物流", "修改后采用"),
+        ("查询物流", "未采用"),
+        ("取消订单", None),
+    ], 1):
+        log_record(logs, {
+            "time": "time", "shop": "shop", "conversation_id": f"id-{index}",
+            "customer_msg": "customer", "order_id": "order", "status": "sent",
+            "ai_reply": "reply", "sent": True, "agent_intent": intent,
+            "agent_review_result": review_result,
+        })
+
+    generate_report(log_xlsx=logs, out_md=report, do_translate=False)
+
+    content = report.read_text(encoding="utf-8")
+    assert "| 意图 | 协助记录 | 采用 | 修改后采用 | 未采用 | 采纳率 |" in content
+    assert "| 取消订单 | 1 | 0 | 0 | 0 | - |" in content
+    assert "| 查询物流 | 3 | 1 | 1 | 1 | 66.7% |" in content
+
+
 def test_generate_report_hides_review_summary_without_agent_assistance(tmp_path):
     logs = tmp_path / "logs.xlsx"
     report = tmp_path / "report.md"
