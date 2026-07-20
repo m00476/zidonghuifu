@@ -1,4 +1,5 @@
 from pathlib import Path
+import core.logger as logger
 from core.logger import HEADERS, _FIELD_ORDER, log_last_row, log_record, log_records
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter
@@ -174,3 +175,52 @@ def test_migrate_current_log_appends_missing_agent_columns_without_moving_old_va
     ws = load_workbook(xlsx).active
     assert [cell.value for cell in ws[1]] == HEADERS
     assert [cell.value for cell in ws[2]] == old_row + [None] * (len(HEADERS) - len(old_headers))
+
+
+def test_log_backs_up_existing_default_log_before_writing_and_keeps_latest_30(tmp_path, monkeypatch):
+    default_log = tmp_path / "data" / "logs.xlsx"
+    backup_dir = tmp_path / "data" / "backups"
+    monkeypatch.setattr(logger, "DEFAULT_LOG_PATH", default_log)
+    monkeypatch.setattr(logger, "BACKUP_DIR", backup_dir)
+
+    log_record(default_log, {"time": "original"})
+    for index in range(31):
+        (backup_dir / f"logs_20260720_{index:02d}.xlsx").parent.mkdir(parents=True, exist_ok=True)
+        (backup_dir / f"logs_20260720_{index:02d}.xlsx").touch()
+
+    log_record(default_log, {"time": "new"})
+
+    backups = sorted(backup_dir.glob("logs_*.xlsx"))
+    assert len(backups) == 30
+    copied_backup = next(backup for backup in backups if backup.stat().st_size > 0)
+    assert load_workbook(copied_backup).active.cell(row=2, column=1).value == "original"
+    assert load_workbook(default_log).active.max_row == 3
+
+
+def test_log_does_not_back_up_new_default_or_non_default_logs(tmp_path, monkeypatch):
+    default_log = tmp_path / "data" / "logs.xlsx"
+    backup_dir = tmp_path / "data" / "backups"
+    monkeypatch.setattr(logger, "DEFAULT_LOG_PATH", default_log)
+    monkeypatch.setattr(logger, "BACKUP_DIR", backup_dir)
+
+    log_record(default_log, {"time": "new-default"})
+    log_record(tmp_path / "other.xlsx", {"time": "other"})
+
+    assert not backup_dir.exists()
+
+
+def test_log_stops_before_writing_default_log_when_backup_fails(tmp_path, monkeypatch):
+    default_log = tmp_path / "data" / "logs.xlsx"
+    monkeypatch.setattr(logger, "DEFAULT_LOG_PATH", default_log)
+    log_record(default_log, {"time": "original"})
+
+    def fail_copy(*args, **kwargs):
+        raise OSError("backup unavailable")
+
+    monkeypatch.setattr(logger.shutil, "copy2", fail_copy)
+
+    import pytest
+    with pytest.raises(OSError, match="backup unavailable"):
+        log_record(default_log, {"time": "new"})
+
+    assert load_workbook(default_log).active.max_row == 2

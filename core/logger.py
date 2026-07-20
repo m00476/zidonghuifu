@@ -1,4 +1,6 @@
+from datetime import datetime
 from pathlib import Path
+import shutil
 from openpyxl import Workbook, load_workbook
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.utils import get_column_letter
@@ -19,6 +21,9 @@ _AGENT_REVIEW_FORMULA = '"采用,修改后采用,未采用"'
 _AGENT_REVIEW_REASON_HEADER = "未采用原因"
 _AGENT_REVIEW_REASON_FORMULA = '"信息不准确,语气不合适,承诺不合规,理解错误,内容不完整,其他"'
 _LEGACY_HEADERS_COUNT = 13
+DEFAULT_LOG_PATH = Path("data") / "logs.xlsx"
+BACKUP_DIR = DEFAULT_LOG_PATH.parent / "backups"
+BACKUP_LIMIT = 30
 
 HEADERS.extend([_AGENT_REVIEW_REASON_HEADER, "人工备注"])
 _FIELD_ORDER.extend(["agent_review_reason", "agent_review_note"])
@@ -71,6 +76,23 @@ def _migrate_header(ws) -> None:
     _ensure_agent_review_validation(ws)
 
 
+def _is_default_log_path(path: Path) -> bool:
+    return path.resolve() == DEFAULT_LOG_PATH.resolve()
+
+
+def _backup_default_log(path: Path) -> None:
+    if not path.exists() or not _is_default_log_path(path):
+        return
+
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    backup_path = BACKUP_DIR / f"logs_{datetime.now():%Y%m%d_%H%M%S_%f}.xlsx"
+    shutil.copy2(path, backup_path)
+
+    backups = sorted(BACKUP_DIR.glob("logs_*.xlsx"), reverse=True)
+    for stale_backup in backups[BACKUP_LIMIT:]:
+        stale_backup.unlink()
+
+
 def log_records(xlsx_path: str | Path, records) -> None:
     records = list(records)
     if not records:
@@ -78,6 +100,7 @@ def log_records(xlsx_path: str | Path, records) -> None:
     path = Path(xlsx_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
+        _backup_default_log(path)
         wb = load_workbook(path)
         ws = wb.active
     else:
