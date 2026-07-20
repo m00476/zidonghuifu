@@ -1,5 +1,7 @@
 from pathlib import Path
 from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.datavalidation import DataValidation
+from openpyxl.utils import get_column_letter
 
 HEADERS = ["处理时间", "店铺名", "会话ID", "客户消息", "客户消息(中文)", "订单号",
            "订单状态", "物流状态", "AI生成回复", "AI生成回复(中文)", "风险标记",
@@ -12,12 +14,34 @@ _FIELD_ORDER = ["time", "shop", "conversation_id", "customer_msg", "customer_msg
                 "agent_reason", "agent_reply", "agent_action", "agent_error_category",
                 "agent_latency_ms", "agent_model", "agent_review_result"]
 
+_AGENT_REVIEW_HEADER = "人工结果"
+_AGENT_REVIEW_FORMULA = '"采用,修改后采用,未采用"'
+
+
+def _ensure_agent_review_validation(ws) -> None:
+    try:
+        review_column = [cell.value for cell in ws[1]].index(_AGENT_REVIEW_HEADER) + 1
+    except ValueError:
+        return
+
+    column_letter = get_column_letter(review_column)
+    expected_range = f"{column_letter}2:{column_letter}1048576"
+    for validation in ws.data_validations.dataValidation:
+        if (validation.type == "list" and validation.formula1 == _AGENT_REVIEW_FORMULA
+                and str(validation.sqref) == expected_range):
+            return
+
+    validation = DataValidation(type="list", formula1=_AGENT_REVIEW_FORMULA, allow_blank=True)
+    validation.add(expected_range)
+    ws.add_data_validation(validation)
+
 
 def _migrate_header(ws) -> None:
     """把旧版(无中文列)表头升级为新表头: 在 客户消息 / AI生成回复 后各插一列。
     已是新表头则不动。"""
     current = [c.value for c in ws[1]]
     if current == HEADERS:
+        _ensure_agent_review_validation(ws)
         return
     if "客户消息" in current and "客户消息(中文)" not in current:
         ci = current.index("客户消息") + 1            # 1-based
@@ -33,6 +57,7 @@ def _migrate_header(ws) -> None:
         if header not in current:
             ws.cell(row=1, column=ws.max_column + 1, value=header)
             current.append(header)
+    _ensure_agent_review_validation(ws)
 
 
 def log_records(xlsx_path: str | Path, records) -> None:
@@ -44,12 +69,12 @@ def log_records(xlsx_path: str | Path, records) -> None:
     if path.exists():
         wb = load_workbook(path)
         ws = wb.active
-        _migrate_header(ws)
     else:
         wb = Workbook()
         ws = wb.active
         ws.title = "logs"
         ws.append(HEADERS)
+    _migrate_header(ws)
     for record in records:
         ws.append([record.get(k) for k in _FIELD_ORDER])
     wb.save(path)

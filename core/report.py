@@ -44,13 +44,35 @@ def _agent_review_summary(rows, review_column: int, intent_column: int) -> tuple
     counts = {outcome: 0 for outcome in _AGENT_REVIEW_OUTCOMES}
     assisted_rows = 0
     for row in rows:
-        if row[intent_column - 1] in (None, ""):
+        if not _agent_intent(row[intent_column - 1]):
             continue
         assisted_rows += 1
         review_result = row[review_column - 1]
         if review_result in counts:
             counts[review_result] += 1
     return assisted_rows, counts
+
+
+def _agent_intent(value) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _agent_review_by_intent(rows, review_column: int, intent_column: int) -> dict[str, dict[str, int]]:
+    """Group Agent-assisted rows by intent and count exact manual-review outcomes."""
+    grouped = {}
+    for row in rows:
+        intent = _agent_intent(row[intent_column - 1])
+        if not intent:
+            continue
+        summary = grouped.setdefault(intent, {
+            "assisted": 0,
+            **{outcome: 0 for outcome in _AGENT_REVIEW_OUTCOMES},
+        })
+        summary["assisted"] += 1
+        review_result = row[review_column - 1]
+        if review_result in _AGENT_REVIEW_OUTCOMES:
+            summary[review_result] += 1
+    return grouped
 
 
 def generate_report(n: int = 50, do_translate: bool = True,
@@ -130,6 +152,9 @@ def generate_report(n: int = 50, do_translate: bool = True,
     assisted_rows, review_counts = _agent_review_summary(
         rows, col["人工结果"], col["Agent意图"],
     )
+    review_by_intent = _agent_review_by_intent(
+        rows, col["人工结果"], col["Agent意图"],
+    )
 
     L = ["# 发送结果报告", "",
          "生成时间: %s" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -141,6 +166,24 @@ def generate_report(n: int = 50, do_translate: bool = True,
               "- 采用: %d" % review_counts["采用"],
               "- 修改后采用: %d" % review_counts["修改后采用"],
               "- 未采用: %d" % review_counts["未采用"],
+              "",
+              "| 意图 | 协助记录 | 采用 | 修改后采用 | 未采用 | 采纳率 |",
+              "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for intent in sorted(review_by_intent):
+            summary = review_by_intent[intent]
+            valid_outcomes = sum(summary[outcome] for outcome in _AGENT_REVIEW_OUTCOMES)
+            adoption_rate = "-" if not valid_outcomes else "%.1f%%" % (
+                (summary["采用"] + summary["修改后采用"]) / valid_outcomes * 100,
+            )
+            L.append("| %s | %d | %d | %d | %d | %s |" % (
+                _markdown_value(intent).replace("|", "\\|"),
+                summary["assisted"],
+                summary["采用"],
+                summary["修改后采用"],
+                summary["未采用"],
+                adoption_rate,
+            ))
+        L += [
               ""]
     L += ["---", "## 已发送 (%d 条) — 核对回复是否得体" % len(sent)]
     for i, r in enumerate(sent, 1):
