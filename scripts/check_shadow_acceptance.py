@@ -8,9 +8,9 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-_FIELDS = ("结果", "运行模式", "开始时间", "结束时间")
+_FIELDS = ("结果", "运行模式", "影子运行证据", "开始时间", "结束时间")
 _FIELD_PREFIXES = tuple(f"{field}:" for field in _FIELDS)
-_FIELD_PATTERN = re.compile(r"^(结果|运行模式|开始时间|结束时间): (.*)$")
+_FIELD_PATTERN = re.compile(r"^(结果|运行模式|影子运行证据|开始时间|结束时间): (.*)$")
 _TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -42,7 +42,11 @@ def _valid_start_date(path: Path):
 
     if set(fields) != set(_FIELDS):
         return None
-    if fields["结果"] != "完成" or fields["运行模式"] not in {"browser", "api"}:
+    if (
+        fields["结果"] != "完成"
+        or fields["运行模式"] != "browser"
+        or fields["影子运行证据"] != "true"
+    ):
         return None
 
     started_at = _parse_time(fields["开始时间"])

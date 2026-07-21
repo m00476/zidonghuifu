@@ -149,6 +149,7 @@ def run_loop(cfg):
                 started_at=started_at,
                 summary=summary,
                 report_result=report_result,
+                shadow_evidence=_is_shadow_runtime(cfg, "browser"),
             )
             try:
                 if sys.stdin.isatty():
@@ -198,6 +199,7 @@ def run_loop_api(cfg):
                 started_at=started_at,
                 summary=summary,
                 report_result=report_result,
+                shadow_evidence=False,
             )
 
 
@@ -220,7 +222,22 @@ def _auto_report(summary, start_row):
         print(f"(报告生成跳过: {e})")
 
 
-def _write_daily_report(*, status, mode, started_at, summary, report_result):
+def _is_shadow_runtime(cfg, mode):
+    """Return whether this browser run is provably in the safe shadow state."""
+    agent = cfg.get("agent") if isinstance(cfg, dict) else None
+    send = cfg.get("send") if isinstance(cfg, dict) else None
+    return (
+        mode == "browser"
+        and isinstance(agent, dict)
+        and agent.get("enabled") is True
+        and agent.get("mode") == "shadow"
+        and isinstance(send, dict)
+        and send.get("auto_send") is False
+    )
+
+
+def _write_daily_report(*, status, mode, started_at, summary, report_result,
+                        shadow_evidence=False):
     """Best-effort local daily report that cannot replace the original failure."""
     ended_at = time.strftime("%Y-%m-%d %H:%M:%S")
     try:
@@ -232,6 +249,7 @@ def _write_daily_report(*, status, mode, started_at, summary, report_result):
             ended_at=ended_at,
             summary=summary,
             report_result=report_result,
+            shadow_evidence=shadow_evidence,
         )
     except Exception as e:
         print(f"(日报生成跳过: {e})")

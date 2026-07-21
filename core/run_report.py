@@ -14,7 +14,8 @@ def _agent_value(report_result: dict, key: str) -> str:
 
 def write_run_report(path: str | Path, *, status: str, mode: str,
                      started_at: str, ended_at: str, summary: dict | None,
-                     report_result: dict | None) -> Path:
+                     report_result: dict | None,
+                     shadow_evidence: bool = False) -> Path:
     """Write a controlled Markdown summary without exposing run input or errors."""
     summary = summary or {}
     report_result = report_result or {}
@@ -26,6 +27,7 @@ def write_run_report(path: str | Path, *, status: str, mode: str,
         "",
         f"结果: {status}",
         f"运行模式: {mode}",
+        f"影子运行证据: {'true' if shadow_evidence else 'false'}",
         f"开始时间: {started_at}",
         f"结束时间: {ended_at}",
         "",

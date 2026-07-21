@@ -12,7 +12,7 @@ def valid_config():
     }
 
 
-def write_report(history_dir, name, started_at, *, result="完成", mode="browser", ended_at=None):
+def write_report(history_dir, name, started_at, *, result="完成", mode="browser", shadow_evidence="true", ended_at=None):
     ended_at = ended_at or started_at + timedelta(minutes=1)
     history_dir.mkdir(parents=True, exist_ok=True)
     (history_dir / name).write_text(
@@ -20,6 +20,7 @@ def write_report(history_dir, name, started_at, *, result="完成", mode="browse
             [
                 f"结果: {result}",
                 f"运行模式: {mode}",
+                f"影子运行证据: {shadow_evidence}",
                 f"开始时间: {started_at:%Y-%m-%d %H:%M:%S}",
                 f"结束时间: {ended_at:%Y-%m-%d %H:%M:%S}",
             ]
@@ -32,11 +33,10 @@ def write_seven_day_history(history_dir):
     first_day = datetime(2026, 7, 14, 9, 0, 0)
     for offset in range(7):
         started_at = first_day + timedelta(days=offset)
-        mode = "api" if offset == 3 else "browser"
-        write_report(history_dir, f"report-{offset}.md", started_at, mode=mode)
+        write_report(history_dir, f"report-{offset}.md", started_at)
 
 
-def test_evaluate_passes_with_seven_consecutive_valid_days_including_api(tmp_path):
+def test_evaluate_passes_with_seven_consecutive_shadow_days(tmp_path):
     history_dir = tmp_path / "run_history"
     write_seven_day_history(history_dir)
 
@@ -71,6 +71,18 @@ def test_evaluate_counts_duplicate_runs_on_one_date_once(tmp_path):
     assert result["streak_days"] == 7
     assert result["dates"].count("2026-07-20") == 1
     assert result["invalid_count"] == 0
+
+
+@pytest.mark.parametrize("kwargs", [{"mode": "api"}, {"shadow_evidence": "false"}])
+def test_evaluate_rejects_reports_without_browser_shadow_evidence(tmp_path, kwargs):
+    history_dir = tmp_path / "run_history"
+    write_seven_day_history(history_dir)
+    write_report(history_dir, "unsafe.md", datetime(2026, 7, 20, 15, 0, 0), **kwargs)
+
+    result = check_shadow_acceptance.evaluate(history_dir, valid_config())
+
+    assert result["passed"] is False
+    assert result["invalid_count"] == 1
 
 
 def test_evaluate_fails_with_seven_valid_days_and_an_abnormal_report(tmp_path):

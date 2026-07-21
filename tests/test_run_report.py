@@ -172,3 +172,18 @@ def test_write_run_report_uses_dash_when_agent_metrics_are_unavailable(tmp_path)
     assert "Agent 协助数: -" in content
     assert "人工采纳率: -" in content
     assert "错误摘要: -" in content
+
+
+def test_write_run_report_renders_explicit_shadow_evidence(tmp_path):
+    path = write_run_report(
+        tmp_path / "日报.md",
+        status="完成",
+        mode="browser",
+        started_at="2026-07-20 10:00:00",
+        ended_at="2026-07-20 10:01:00",
+        summary={},
+        report_result={},
+        shadow_evidence=True,
+    )
+
+    assert "影子运行证据: true" in path.read_text(encoding="utf-8")
