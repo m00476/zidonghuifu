@@ -11,11 +11,13 @@ from core.browser import BrowserSession
 from core.message_reader import MessageReader
 from core.logger import log_last_row, log_record, log_records
 from core.run_report import write_run_report
+from core.run_history import archive_run_report
 from core import store_navigator
 from core import sender as sender_mod
 
 LOG_XLSX = "data/logs.xlsx"
 RUN_DAILY_REPORT = "data/运行日报.md"
+RUN_HISTORY_DIR = "data/run_history"
 
 
 def validate_agent_runtime(cfg, argv=None):
@@ -147,6 +149,7 @@ def run_loop(cfg):
                 started_at=started_at,
                 summary=summary,
                 report_result=report_result,
+                shadow_evidence=_is_shadow_runtime(cfg, "browser"),
             )
             try:
                 if sys.stdin.isatty():
@@ -196,6 +199,7 @@ def run_loop_api(cfg):
                 started_at=started_at,
                 summary=summary,
                 report_result=report_result,
+                shadow_evidence=False,
             )
 
 
@@ -218,20 +222,43 @@ def _auto_report(summary, start_row):
         print(f"(报告生成跳过: {e})")
 
 
-def _write_daily_report(*, status, mode, started_at, summary, report_result):
+def _is_shadow_runtime(cfg, mode):
+    """Return whether this browser run is provably in the safe shadow state."""
+    agent = cfg.get("agent") if isinstance(cfg, dict) else None
+    send = cfg.get("send") if isinstance(cfg, dict) else None
+    return (
+        mode == "browser"
+        and isinstance(agent, dict)
+        and agent.get("enabled") is True
+        and agent.get("mode") == "shadow"
+        and isinstance(send, dict)
+        and send.get("auto_send") is False
+    )
+
+
+def _write_daily_report(*, status, mode, started_at, summary, report_result,
+                        shadow_evidence=False):
     """Best-effort local daily report that cannot replace the original failure."""
+    ended_at = time.strftime("%Y-%m-%d %H:%M:%S")
     try:
         write_run_report(
             RUN_DAILY_REPORT,
             status=status,
             mode=mode,
             started_at=started_at,
-            ended_at=time.strftime("%Y-%m-%d %H:%M:%S"),
+            ended_at=ended_at,
             summary=summary,
             report_result=report_result,
+            shadow_evidence=shadow_evidence,
         )
     except Exception as e:
         print(f"(日报生成跳过: {e})")
+        return
+
+    try:
+        archive_run_report(RUN_DAILY_REPORT, RUN_HISTORY_DIR, ended_at)
+    except Exception as e:
+        print(f"(历史日报归档跳过: {e})")
 
 
 def select_run_mode(argv, cfg):
